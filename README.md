@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.svg" width="112" alt="" />
+</p>
+
 <h1 align="center">memchr-rattle</h1>
 
 <p align="center">
@@ -25,6 +29,7 @@
 <p align="center">
   <a href="#quickstart">Quickstart</a> &middot;
   <a href="#formal-verification">Formal verification</a> &middot;
+  <a href="#what-it-took">What it took</a> &middot;
   <a href="#design">Design</a> &middot;
   <a href="#api">API</a> &middot;
   <a href="#tests">Tests</a> &middot;
@@ -57,6 +62,11 @@ assert!(memmem::find(text, b"brown") == Some(10));
 | Each search finds the first place or the last, and never reads outside the text | **Proved**, for every input |
 | The results are those of Python and of the Rust crate, in 301,914 cases | **Tested** |
 | How long a call takes, how much memory it uses, and what its timing gives away | **No claim** |
+
+**Related work.** [apenugon/rattle-seeds](https://github.com/apenugon/rattle-seeds/tree/4e7ee0d92c29f66f9c19b4340a8e11a98b28b30d/memchr)
+has a `memchr` in Rattle too. Its contracts say that the place it returns has the byte. These also say that it's the
+first one, and that `None` means that there is none. Rattle's own library
+[proves the same for one byte](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/library/core/src/slice/words.rt).
 
 ## Features
 
@@ -179,6 +189,19 @@ its place is inside the text, the needle is there, and it isn't anywhere before.
 
 The proofs say nothing about how long a call takes, how much memory it uses or what can be learnt from its timing. A
 program can still end because it has no stack or heap left.
+[SOUNDNESS.md](SOUNDNESS.md) has the whole list.
+
+## What it took
+
+Lines, without comments and blank ones:
+
+| Code | Contracts and specification | Proofs |
+|--:|--:|--:|
+| 391 | 116 | 1,277 |
+
+That is more than three lines of proof for each line of code. Most of them join the mask that a vector comparison gives
+to the first place in the text, and show that no match lies in what was skipped. A reader can skip them, since the
+build checks them. The contracts and the specification have to be read.
 
 ## Design
 
@@ -279,21 +302,23 @@ A contract can be proved and still say too little. As a check on that, these bug
 ## Benchmarks
 
 Nanoseconds for one search of a text that doesn't have the needle, and the lower the better. `Rust` is `memchr` 2.8.4,
-compiled by rustc 1.75 with LTO.
+compiled by rustc 1.97 with LTO and for a processor with AVX2, which a Rattle program always needs.
 
 | Bytes of text | `memchr` | Rust | `memrchr` | Rust | `memchr3` | Rust | `memmem::find` | Rust |
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| 12 | **3.4** | 9.7 | **5.2** | 11.5 | **4.5** | 16.0 | 21.3 | **17.7** |
-| 60 | **2.8** | 8.6 | **3.4** | 10.7 | **4.9** | 11.3 | **16.2** | 90.8 |
-| 250 | **6.0** | 10.5 | **5.8** | 13.3 | **10.5** | 17.2 | **25.1** | 71.5 |
-| 1,000 | **15.6** | 19.1 | **15.8** | 20.7 | **31.1** | 43.1 | **66.9** | 100.6 |
-| 16,000 | 211.9 | **164.1** | **201.9** | 202.7 | **437.9** | 584.4 | 1,103.1 | **694.9** |
-| 1,000,000 | **20,382** | 20,558 | **20,506** | 21,869 | **34,486** | 37,646 | 77,833 | **75,018** |
+| 3 | **5.6** | 5.9 | **5.3** | 5.6 | **6.7** | 7.8 | **4.8** | 6.3 |
+| 12 | **3.4** | 9.4 | **5.2** | 10.6 | **4.5** | 16.5 | 21.3 | **17.5** |
+| 24 | **2.4** | 6.3 | **3.7** | 5.6 | **3.3** | 7.5 | **34.3** | 35.4 |
+| 60 | **2.8** | 7.5 | **3.4** | 6.9 | **4.8** | 8.6 | **16.1** | 89.5 |
+| 250 | **5.9** | 9.0 | **5.7** | 9.3 | **10.5** | 13.4 | **24.8** | 41.0 |
+| 1,000 | **15.5** | 17.8 | **15.7** | 19.8 | **30.9** | 40.5 | **67.1** | 69.9 |
+| 16,000 | 211 | **164** | 201 | **196** | **438** | 576 | 1,099 | **646** |
+| 1,000,000 | **15,263** | 18,239 | **15,049** | 19,911 | **31,917** | 37,300 | 76,551 | **55,054** |
 
-These are the better of two runs on a shared cloud machine (Intel Xeon at 2.2 GHz), so small differences mean little.
-Short texts gain from having no check of the processor. At 16,000 bytes, where the cache feeds the loop at full speed,
-the Rust crate's `memchr` and `memmem::find` are faster. `bazel run //bench` and `cargo run --release` in `bench/rust`
-time the same source.
+These are the best of three runs on a shared cloud machine (Intel Xeon at 2.2 GHz), so small differences mean little.
+Short texts gain from having no check of the processor. From 16,000 bytes on, the Rust crate's `memmem::find` is faster,
+up to 1.7 times, and at 16,000 its `memchr` is too. `bazel run //bench` and
+`RUSTFLAGS="-C target-feature=+avx2" cargo run --release` in `bench/rust` time the same source.
 
 ## FAQ
 
@@ -344,6 +369,8 @@ its source.
 The interface follows [`memchr`](https://github.com/BurntSushi/memchr), copyright (c) 2015 Andrew Gallant, and the cases
 in `tests/oracle` come from its tests. It is under the [MIT license](licenses/memchr/LICENSE-MIT) or the
 [Unlicense](licenses/memchr/UNLICENSE). Its author has no part in this port.
+
+[THIRD_PARTY.md](THIRD_PARTY.md) says what comes from where.
 
 The layout of this page follows [mlkem-native](https://github.com/pq-code-package/mlkem-native) and
 [ETH2030](https://github.com/alt-research/eth2030).
