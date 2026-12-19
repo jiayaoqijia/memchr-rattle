@@ -1,0 +1,48 @@
+-- Copyright 2026 The memchr-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.example.crate.needs use
+    first_line-returns-clause-starts-goal, first_line-returns-clause-whole-goal, first_line-split_at-requires-goal
+from Rattle.memchr.specs use is
+from Rattle.memchr.specs.Lemmas use first-none, first-some
+from native.List use drop, elements, lengths, take-append-drop
+from std.List use [], append-nil, ◌++◌
+from std.Logic use inl, inr
+from std.Path use ap, sym, ◌∙◌
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+-- A place that `memchr` found is inside the text, and no byte before it is a line break.
+pub first_line-split_at-requires {𝓁} : first_line-split_at-requires-goal {𝓁}
+first_line-split_at-requires known =
+    let found = first-some (is 10) known.args.text.now known.in-Some.field-0 (sym known.memchr.ensures.value ∙ known.in-Some.is) in
+    omega only (found.0)
+
+pub first_line-returns-clause-starts {𝓁} : first_line-returns-clause-starts-goal {𝓁}
+first_line-returns-clause-starts known =
+    let text = known.args.text.now in
+    elim known.match-memchr.branch [
+      | inl way ↦
+          let rest = drop way.in-Some.field-0 text in
+          (rest,
+            sym
+              (ap (λ line. line.now ++ rest) way.value-is
+                ∙ ap (λ line. line ++ rest) way.split_at.ensures.front
+                ∙ take-append-drop way.in-Some.field-0 text))
+      | inr way ↦ ([], sym (append-nil known.match-memchr.value.now ∙ ap (λ line. line.now) way.value-is))
+    ]
+
+pub first_line-returns-clause-whole {𝓁} : first_line-returns-clause-whole-goal {𝓁}
+first_line-returns-clause-whole known i inside same =
+    let text = known.args.text.now in
+    elim known.match-memchr.branch [
+      | inl way ↦
+          let found = first-some (is 10) text way.in-Some.field-0 (sym known.memchr.ensures.value ∙ way.in-Some.is) in
+          absurd (grind only (found.2 i, inside, same, way.value-is, way.split_at.ensures.front, elements, lengths))
+      | inr way ↦
+          let missing = first-none (is 10) text (sym known.memchr.ensures.value ∙ way.in-None.is) in
+          absurd (grind only (missing i, inside, same, way.value-is))
+    ]

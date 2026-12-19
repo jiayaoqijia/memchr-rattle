@@ -1,8 +1,11 @@
+-- Copyright 2026 The memchr-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
 -- What one turn of a search says of all the places, in the words of the spec.
 
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
-from Rattle.memchr.crate.proofs.Finds use
-    find-is, first-is, fits, last-is, rfind-is, same_byte
+from Rattle.memchr.crate.proofs.Finds use fits, same_byte
+from Rattle.memchr.specs.Lemmas use find-is, first-is, last-is, rfind-is
 from Rattle.memchr.crate.proofs.Marked use not_true
 from Rattle.memchr.crate.proofs.Places use
     fewer, first-unique, found_first, found_last, join, last-unique, missed, nowhere

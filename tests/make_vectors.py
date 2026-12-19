@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright 2026 The memchr-rattle Authors
+# SPDX-License-Identifier: GPL-3.0-only
 """Writes tests/vectors/random.txt with answers from Python's own bytes.find and bytes.rfind.
 
 Each line is: function, needle in hex, haystack in hex, and the place or `-`. An empty string is `.`.

@@ -1,3 +1,6 @@
+// Copyright 2026 The memchr-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Writes cases for the vector test, with the answers of the Rust crate `memchr` 2.8.4.
 //!
 //! The first cases are those of the crate's own tests (src/tests, under the MIT license or the

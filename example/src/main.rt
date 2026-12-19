@@ -1,0 +1,30 @@
+// Copyright 2026 The memchr-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Searches, and proves something about a function that does.
+
+ghost { from native.List use get_or };
+
+use memchr::memchr;
+use memchr::memmem;
+
+/// The first line of a text. The contract says that it starts the text, and has no line break (byte 10).
+#[total]
+pub fn first_line(text: &[u8]) -> &[u8]
+    ensures starts { (rest : List ℕ) × (text.now ≡ result.now ++ rest) }
+    ensures whole { (i : ℕ) → i < length result.now → get_or result.now i 0 ≢ 10 }
+{
+    match memchr(b'\n', text) {
+        Some(end) => text.split_at(end).0,
+        None => text,
+    }
+}
+
+#[unconfined]
+fn main() {
+    let text = b"the quick brown fox";
+    assert!(memchr(b'k', text) == Some(8));
+    assert!(memmem::find(text, b"brown") == Some(10));
+    assert!(first_line(b"GET / HTTP/1.1\nHost: x") == b"GET / HTTP/1.1");
+    println!("every search is right");
+}

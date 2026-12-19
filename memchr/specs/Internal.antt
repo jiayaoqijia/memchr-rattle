@@ -1,3 +1,6 @@
+-- Copyright 2026 The memchr-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
 -- What the parts of the code promise each other. No claim on the crate's functions depends on this file.
 
 from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌

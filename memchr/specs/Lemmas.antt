@@ -1,0 +1,124 @@
+-- Copyright 2026 The memchr-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- For callers: what `first`, `last`, `find` and `rfind` give. The lemmas at the end are the ones to cite.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.memchr.specs.Internal use IsFirst, IsLast, is_at, is_hit
+from Rattle.memchr.specs.Search use after, find, first, last, last_or, rfind
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, ◌≡◌
+
+-- ---- One more place in front of `count` others
+
+first-cons : (is : ℕ → Bool) (count : ℕ) (rest : Option ℕ)
+    → IsFirst (λ i. is (suc i)) count rest
+    → IsFirst is (suc count) (cond (is 0) (some 0) (after 1 rest))
+first-cons is count rest found = at_front (is 0) refl rest found
+  where
+    later : (rest : Option ℕ) → is 0 ≡ false
+        → IsFirst (λ i. is (suc i)) count rest → IsFirst is (suc count) (after 1 rest)
+    later none front no_is = each
+      where
+        each : (i : ℕ) → i < suc count → is i ≡ false
+        each zero _ = front
+        each (suc i) below = no_is i (omega only below)
+    later (some place) front (below, here, before) =
+        let next : suc place ≡ 1 + place = omega only in
+        (omega only below, subst (λ it. is it ≡ true) next here, earlier)
+      where
+        earlier : (i : ℕ) → i < 1 + place → is i ≡ false
+        earlier zero _ = front
+        earlier (suc i) less = before i (omega only less)
+    at_front : (b : Bool) → is 0 ≡ b → (rest : Option ℕ)
+        → IsFirst (λ i. is (suc i)) count rest
+        → IsFirst is (suc count) (cond b (some 0) (after 1 rest))
+    at_front true here _ _ = (omega only, here, λ i less. absurd (omega only less))
+    at_front false front rest found = later rest front found
+
+last-cons : (is : ℕ → Bool) (count : ℕ) (rest : Option ℕ)
+    → IsLast (λ i. is (suc i)) count rest
+    → IsLast is (suc count) (last_or rest (cond (is 0) (some 0) none))
+last-cons is count (some place) (below, here, no_later) = (omega only below, here, later)
+  where
+    later : (i : ℕ) → suc place < i → i < suc count → is i ≡ false
+    later zero more _ = absurd (omega only more)
+    later (suc i) more less = no_later i (omega only more) (omega only less)
+last-cons is count none no_is = at_front (is 0) refl
+  where
+    later : (i : ℕ) → 0 < i → i < suc count → is i ≡ false
+    later zero more _ = absurd (omega only more)
+    later (suc i) _ less = no_is i (omega only less)
+    at_front : (b : Bool) → is 0 ≡ b → IsLast is (suc count) (cond b (some 0) none)
+    at_front true here = (omega only, here, later)
+    at_front false front = each
+      where
+        each : (i : ℕ) → i < suc count → is i ≡ false
+        each zero _ = front
+        each (suc i) less = no_is i (omega only less)
+
+-- ---- What the searches give
+
+pub first-is : (hit : ℕ → Bool) (bytes : List ℕ)
+    → IsFirst (is_hit hit bytes) (length bytes) (first hit bytes)
+first-is hit [] = λ i less. absurd (omega only less)
+first-is hit (x ∷ rest) =
+    first-cons (is_hit hit (x ∷ rest)) (length rest) (first hit rest) (first-is hit rest)
+
+pub last-is : (hit : ℕ → Bool) (bytes : List ℕ)
+    → IsLast (is_hit hit bytes) (length bytes) (last hit bytes)
+last-is hit [] = λ i less. absurd (omega only less)
+last-is hit (x ∷ rest) =
+    last-cons (is_hit hit (x ∷ rest)) (length rest) (last hit rest) (last-is hit rest)
+
+-- With one place more than bytes, the one at the end.
+pub find-is : (needle text : List ℕ)
+    → IsFirst (is_at needle text) (suc (length text)) (find needle text)
+find-is needle [] = first-cons (is_at needle []) 0 none λ i less. absurd (omega only less)
+find-is needle (y ∷ text) =
+    first-cons (is_at needle (y ∷ text)) (suc (length text)) (find needle text) (find-is needle text)
+
+pub rfind-is : (needle text : List ℕ)
+    → IsLast (is_at needle text) (suc (length text)) (rfind needle text)
+rfind-is needle [] = last-cons (is_at needle []) 0 none λ i less. absurd (omega only less)
+rfind-is needle (y ∷ text) =
+    last-cons (is_at needle (y ∷ text)) (suc (length text)) (rfind needle text)
+      (rfind-is needle text)
+
+-- ---- The same for a result that is known. `is_hit hit bytes i` is `hit (get_or bytes i 0)`, and `is_at needle text i` is
+-- `starts_with needle (drop i text)`.
+
+pub first-some : (hit : ℕ → Bool) (bytes : List ℕ) (place : ℕ)
+    → first hit bytes ≡ some place
+    → (place < length bytes) × (is_hit hit bytes place ≡ true) × ((i : ℕ) → i < place → is_hit hit bytes i ≡ false)
+first-some hit bytes place is = subst (IsFirst (is_hit hit bytes) (length bytes)) is (first-is hit bytes)
+
+pub first-none : (hit : ℕ → Bool) (bytes : List ℕ) → first hit bytes ≡ none → (i : ℕ) → i < length bytes → is_hit hit bytes i ≡ false
+first-none hit bytes is = subst (IsFirst (is_hit hit bytes) (length bytes)) is (first-is hit bytes)
+
+pub last-some : (hit : ℕ → Bool) (bytes : List ℕ) (place : ℕ)
+    → last hit bytes ≡ some place
+    → (place < length bytes) × (is_hit hit bytes place ≡ true) × ((i : ℕ) → place < i → i < length bytes → is_hit hit bytes i ≡ false)
+last-some hit bytes place is = subst (IsLast (is_hit hit bytes) (length bytes)) is (last-is hit bytes)
+
+pub last-none : (hit : ℕ → Bool) (bytes : List ℕ) → last hit bytes ≡ none → (i : ℕ) → i < length bytes → is_hit hit bytes i ≡ false
+last-none hit bytes is = subst (IsLast (is_hit hit bytes) (length bytes)) is (last-is hit bytes)
+
+pub find-some : (needle text : List ℕ) (place : ℕ)
+    → find needle text ≡ some place
+    → (place < suc (length text)) × (is_at needle text place ≡ true) × ((i : ℕ) → i < place → is_at needle text i ≡ false)
+find-some needle text place is = subst (IsFirst (is_at needle text) (suc (length text))) is (find-is needle text)
+
+pub find-none : (needle text : List ℕ) → find needle text ≡ none → (i : ℕ) → i < suc (length text) → is_at needle text i ≡ false
+find-none needle text is = subst (IsFirst (is_at needle text) (suc (length text))) is (find-is needle text)
+
+pub rfind-some : (needle text : List ℕ) (place : ℕ)
+    → rfind needle text ≡ some place
+    → (place < suc (length text)) × (is_at needle text place ≡ true) × ((i : ℕ) → place < i → i < suc (length text) → is_at needle text i ≡ false)
+rfind-some needle text place is = subst (IsLast (is_at needle text) (suc (length text))) is (rfind-is needle text)
+
+pub rfind-none : (needle text : List ℕ) → rfind needle text ≡ none → (i : ℕ) → i < suc (length text) → is_at needle text i ≡ false
+rfind-none needle text is = subst (IsLast (is_at needle text) (suc (length text))) is (rfind-is needle text)

@@ -1,0 +1,12 @@
+{
+  "name": "memchr-rattle",
+  "version": "0.1.0",
+  "description": "Use memchr-rattle, proved AVX2 searches for bytes and substrings in Rattle.",
+  "author": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/jiayaoqijia/memchr-rattle",
+  "repository": "https://github.com/jiayaoqijia/memchr-rattle"
+}

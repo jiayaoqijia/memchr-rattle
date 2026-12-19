@@ -1,3 +1,6 @@
+// Copyright 2026 The memchr-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Searches for a substring.
 //!
 //! It tests 32 places at once for two of the needle's bytes, and compares the whole needle where both

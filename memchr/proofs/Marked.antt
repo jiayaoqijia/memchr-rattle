@@ -1,3 +1,6 @@
+-- Copyright 2026 The memchr-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
 -- A word with a bit for each place that may hold, from which the lowest or the highest is taken in turn.
 
 from Prim.Native.Nat use bit_and, log2, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌

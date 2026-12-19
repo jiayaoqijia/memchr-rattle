@@ -1,3 +1,6 @@
+// Copyright 2026 The memchr-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Searches for bytes and substrings, proved to find the first or the last place there is.
 //!
 //! The functions are those of the Rust crate `memchr`. Nothing here panics, reads outside a slice or

@@ -1,3 +1,6 @@
+// Copyright 2026 The memchr-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Times the searches. This file also compiles against the Rust crate `memchr`, with which it compares:
 // see README.md.
 

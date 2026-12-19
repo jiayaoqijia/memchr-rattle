@@ -1,7 +1,9 @@
--- What the searches of the spec give, as a first and a last place.
+-- Copyright 2026 The memchr-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- Where a needle can be, and the searches for an empty one and for a single byte.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
-from Rattle.memchr.crate.proofs.Places use first-cons, last-cons
 from Rattle.memchr.specs.Internal use IsFirst, IsLast, is_at, is_hit
 from Rattle.memchr.specs.Search use find, first, is, last, last_or, rfind, starts_with
 from native.Bool use eqb
@@ -10,32 +12,6 @@ from std.Bool use Bool, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌
 from std.Option use none, some
 from std.Path use ap, refl, ◌≡◌
-
-pub first-is : (hit : ℕ → Bool) (bytes : List ℕ)
-    → IsFirst (is_hit hit bytes) (length bytes) (first hit bytes)
-first-is hit [] = λ i less. absurd (omega only less)
-first-is hit (x ∷ rest) =
-    first-cons (is_hit hit (x ∷ rest)) (length rest) (first hit rest) (first-is hit rest)
-
-pub last-is : (hit : ℕ → Bool) (bytes : List ℕ)
-    → IsLast (is_hit hit bytes) (length bytes) (last hit bytes)
-last-is hit [] = λ i less. absurd (omega only less)
-last-is hit (x ∷ rest) =
-    last-cons (is_hit hit (x ∷ rest)) (length rest) (last hit rest) (last-is hit rest)
-
--- With one place more than bytes, the one at the end.
-pub find-is : (needle text : List ℕ)
-    → IsFirst (is_at needle text) (suc (length text)) (find needle text)
-find-is needle [] = first-cons (is_at needle []) 0 none λ i less. absurd (omega only less)
-find-is needle (y ∷ text) =
-    first-cons (is_at needle (y ∷ text)) (suc (length text)) (find needle text) (find-is needle text)
-
-pub rfind-is : (needle text : List ℕ)
-    → IsLast (is_at needle text) (suc (length text)) (rfind needle text)
-rfind-is needle [] = last-cons (is_at needle []) 0 none λ i less. absurd (omega only less)
-rfind-is needle (y ∷ text) =
-    last-cons (is_at needle (y ∷ text)) (suc (length text)) (rfind needle text)
-      (rfind-is needle text)
 
 -- ---- Where a needle can be
 

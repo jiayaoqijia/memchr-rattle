@@ -1,3 +1,6 @@
+-- Copyright 2026 The memchr-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
 -- The first and the last of some places, found group by group.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
@@ -110,51 +113,3 @@ pub fewer : (is : ℕ → Bool) (from from' to' to : ℕ)
     → from ≤ from' → to' ≤ to → NoneIn is from to → NoneIn is from' to'
 fewer is from from' to' to low high no_is i above below =
     no_is i (omega only (low, above)) (omega only (high, below))
-
--- ---- One more place in front of `count` others
-
-pub first-cons : (is : ℕ → Bool) (count : ℕ) (rest : Option ℕ)
-    → IsFirst (λ i. is (suc i)) count rest
-    → IsFirst is (suc count) (cond (is 0) (some 0) (after 1 rest))
-first-cons is count rest found = at_front (is 0) refl rest found
-  where
-    later : (rest : Option ℕ) → is 0 ≡ false
-        → IsFirst (λ i. is (suc i)) count rest → IsFirst is (suc count) (after 1 rest)
-    later none front no_is = each
-      where
-        each : (i : ℕ) → i < suc count → is i ≡ false
-        each zero _ = front
-        each (suc i) below = no_is i (omega only below)
-    later (some place) front (below, here, before) =
-        let next : suc place ≡ 1 + place = omega only in
-        (omega only below, subst (λ it. is it ≡ true) next here, earlier)
-      where
-        earlier : (i : ℕ) → i < 1 + place → is i ≡ false
-        earlier zero _ = front
-        earlier (suc i) less = before i (omega only less)
-    at_front : (b : Bool) → is 0 ≡ b → (rest : Option ℕ)
-        → IsFirst (λ i. is (suc i)) count rest
-        → IsFirst is (suc count) (cond b (some 0) (after 1 rest))
-    at_front true here _ _ = (omega only, here, λ i less. absurd (omega only less))
-    at_front false front rest found = later rest front found
-
-pub last-cons : (is : ℕ → Bool) (count : ℕ) (rest : Option ℕ)
-    → IsLast (λ i. is (suc i)) count rest
-    → IsLast is (suc count) (last_or rest (cond (is 0) (some 0) none))
-last-cons is count (some place) (below, here, no_later) = (omega only below, here, later)
-  where
-    later : (i : ℕ) → suc place < i → i < suc count → is i ≡ false
-    later zero more _ = absurd (omega only more)
-    later (suc i) more less = no_later i (omega only more) (omega only less)
-last-cons is count none no_is = at_front (is 0) refl
-  where
-    later : (i : ℕ) → 0 < i → i < suc count → is i ≡ false
-    later zero more _ = absurd (omega only more)
-    later (suc i) _ less = no_is i (omega only less)
-    at_front : (b : Bool) → is 0 ≡ b → IsLast is (suc count) (cond b (some 0) none)
-    at_front true here = (omega only, here, later)
-    at_front false front = each
-      where
-        each : (i : ℕ) → i < suc count → is i ≡ false
-        each zero _ = front
-        each (suc i) less = no_is i (omega only less)

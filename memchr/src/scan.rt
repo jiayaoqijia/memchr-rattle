@@ -1,3 +1,6 @@
+// Copyright 2026 The memchr-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
 //! Looking at 32 bytes at a time, and at 128 where nothing is found for long.
 
 use core::simd::prelude::*;

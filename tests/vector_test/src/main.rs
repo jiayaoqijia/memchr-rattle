@@ -1,3 +1,6 @@
+// Copyright 2026 The memchr-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
 // Runs the searches over the files named on the command line, which make_vectors.py wrote. Its first
 // lines say how to read them.
 
