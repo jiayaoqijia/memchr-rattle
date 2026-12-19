@@ -1,0 +1,57 @@
+-- What a search finds. A byte is a number below 256, and this file is all that a reader has to trust.
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+
+-- ---- Which bytes to look for
+
+abbrev pub is : ℕ → ℕ → Bool
+is a x = eqb x a
+
+abbrev pub is_either : ℕ → ℕ → ℕ → Bool
+is_either a b x = eqb x a || eqb x b
+
+abbrev pub is_any : ℕ → ℕ → ℕ → ℕ → Bool
+is_any a b c x = eqb x a || eqb x b || eqb x c
+
+-- ---- Where they are
+
+-- A place, seen from `count` items further left.
+abbrev pub after : ℕ → Option ℕ → Option ℕ
+after count none = none
+after count (some place) = some (count + place)
+
+-- The place of the first item that `hit` holds for.
+abbrev pub first : (hit : ℕ → Bool) → List ℕ → Option ℕ
+first hit [] = none
+first hit (x ∷ rest) = cond (hit x) (some 0) (after 1 (first hit rest))
+
+-- The place of the last one.
+abbrev pub last_or : Option ℕ → Option ℕ → Option ℕ
+last_or none other = other
+last_or (some place) _ = some (suc place)
+
+abbrev pub last : (hit : ℕ → Bool) → List ℕ → Option ℕ
+last hit [] = none
+last hit (x ∷ rest) = last_or (last hit rest) (cond (hit x) (some 0) none)
+
+-- ---- Substrings
+
+abbrev pub starts_with : (needle text : List ℕ) → Bool
+starts_with [] text = true
+starts_with (x ∷ needle) [] = false
+starts_with (x ∷ needle) (y ∷ text) = eqb x y && starts_with needle text
+
+-- The first place where the text goes on with the needle. An empty needle is at each place, the end too.
+abbrev pub find : (needle text : List ℕ) → Option ℕ
+find needle [] = cond (starts_with needle []) (some 0) none
+find needle (y ∷ text) = cond (starts_with needle (y ∷ text)) (some 0) (after 1 (find needle text))
+
+-- The last one.
+abbrev pub rfind : (needle text : List ℕ) → Option ℕ
+rfind needle [] = cond (starts_with needle []) (some 0) none
+rfind needle (y ∷ text) =
+    last_or (rfind needle text) (cond (starts_with needle (y ∷ text)) (some 0) none)

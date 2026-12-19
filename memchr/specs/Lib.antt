@@ -1,0 +1,9 @@
+pub mod Internal
+pub mod Search
+
+pub from Rattle.core.specs.Numbers.Simd use bools
+pub from Rattle.memchr.specs.Internal use Covers, IsFirst, IsLast, NoneIn, is_at, is_hit
+pub from Rattle.memchr.specs.Search use
+    find, first, is, is_any, is_either, last, rfind, starts_with
+pub from native.Bits use test_bit
+pub from std.List use map

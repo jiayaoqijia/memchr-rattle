@@ -1,0 +1,160 @@
+-- The first and the last of some places, found group by group.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.memchr.specs.Internal use IsFirst, IsLast, NoneIn
+from Rattle.memchr.specs.Search use after, last_or
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+clash : (is : ℕ → Bool) (i : ℕ) → is i ≡ true → is i ≡ false → ⊥
+clash is i yes_is no_is = cc only (yes_is, no_is)
+
+-- ---- There is only one answer
+
+pub first-unique : (is : ℕ → Bool) (count : ℕ) (a b : Option ℕ)
+    → IsFirst is count a → IsFirst is count b → a ≡ b
+first-unique is count none none _ _ = refl
+first-unique is count none (some q) no_is (below, at, _) = absurd (clash is q at (no_is q below))
+first-unique is count (some p) none (below, at, _) no_is = absurd (clash is p at (no_is p below))
+first-unique is count (some p) (some q) (_, at_p, before_p) (_, at_q, before_q) =
+    let order : (p < q) ⊎ ((q < p) ⊎ (p ≡ q)) = omega only in
+    elim order [
+      | inl less ↦ absurd (clash is p at_p (before_q p less))
+      | inr rest ↦ elim rest [
+          | inl more ↦ absurd (clash is q at_q (before_p q more))
+          | inr same ↦ ap some same
+        ]
+    ]
+
+pub last-unique : (is : ℕ → Bool) (count : ℕ) (a b : Option ℕ)
+    → IsLast is count a → IsLast is count b → a ≡ b
+last-unique is count none none _ _ = refl
+last-unique is count none (some q) no_is (below, at, _) = absurd (clash is q at (no_is q below))
+last-unique is count (some p) none (below, at, _) no_is = absurd (clash is p at (no_is p below))
+last-unique is count (some p) (some q) (in_p, at_p, after_p) (in_q, at_q, after_q) =
+    let order : (p < q) ⊎ ((q < p) ⊎ (p ≡ q)) = omega only in
+    elim order [
+      | inl less ↦ absurd (clash is q at_q (after_p q less in_q))
+      | inr rest ↦ elim rest [
+          | inl more ↦ absurd (clash is p at_p (after_q p more in_p))
+          | inr same ↦ ap some same
+        ]
+    ]
+
+-- ---- A group of `count` places from `at` on
+
+shifted : (is : ℕ → Bool) (at i : ℕ) → at ≤ i → is (at + (i - at)) ≡ is i
+shifted is at i above = let back : at + (i - at) ≡ i = omega only above in ap is back
+
+-- Nothing is found in it.
+pub missed : (is : ℕ → Bool) (at count : ℕ)
+    → ((i : ℕ) → i < count → is (at + i) ≡ false)
+    → NoneIn is at (at + count)
+missed is at count no_is i above below =
+    sym (shifted is at i above) ∙ no_is (i - at) (omega only (above, below))
+
+-- Something is found in it, and nothing was before. The group may overlap what was passed.
+pub found_first : (is : ℕ → Bool) (total at count place : ℕ)
+    → NoneIn is 0 at
+    → at + count ≤ total
+    → IsFirst (λ i. is (at + i)) count (some place)
+    → IsFirst is total (some (at + place))
+found_first is total at count place passed fits (below, here, before) =
+    (omega only (fits, below), here, earlier)
+  where
+    earlier : (i : ℕ) → i < at + place → is i ≡ false
+    earlier i less =
+        let order : (i < at) ⊎ (at ≤ i) = omega only in
+        elim order [
+          | inl in_passed ↦ passed i (omega only) in_passed
+          | inr above ↦
+              sym (shifted is at i above) ∙ before (i - at) (omega only (above, less))
+        ]
+
+pub found_last : (is : ℕ → Bool) (total at count place : ℕ)
+    → NoneIn is (at + count) total
+    → at + count ≤ total
+    → IsLast (λ i. is (at + i)) count (some place)
+    → IsLast is total (some (at + place))
+found_last is total at count place passed fits (below, here, after) =
+    (omega only (fits, below), here, later)
+  where
+    later : (i : ℕ) → at + place < i → i < total → is i ≡ false
+    later i more in_total =
+        let order : (i < at + count) ⊎ (at + count ≤ i) = omega only in
+        elim order [
+          | inl in_group ↦
+              let above : at ≤ i = omega only more in
+              sym (shifted is at i above)
+              ∙ after (i - at) (omega only (above, more)) (omega only (above, in_group))
+          | inr past ↦ passed i past in_total
+        ]
+
+-- ---- Putting them together
+
+pub join : (is : ℕ → Bool) (from middle middle' to : ℕ)
+    → middle' ≤ middle → NoneIn is from middle → NoneIn is middle' to → NoneIn is from to
+join is from middle middle' to meet before after i above below =
+    let order : (i < middle) ⊎ (middle ≤ i) = omega only in
+    elim order [
+      | inl less ↦ before i above less
+      | inr more ↦ after i (omega only (more, meet)) below
+    ]
+
+pub nowhere : (is : ℕ → Bool) (total : ℕ) → NoneIn is 0 total → (i : ℕ) → i < total → is i ≡ false
+nowhere is total no_is i below = no_is i (omega only) below
+
+pub fewer : (is : ℕ → Bool) (from from' to' to : ℕ)
+    → from ≤ from' → to' ≤ to → NoneIn is from to → NoneIn is from' to'
+fewer is from from' to' to low high no_is i above below =
+    no_is i (omega only (low, above)) (omega only (high, below))
+
+-- ---- One more place in front of `count` others
+
+pub first-cons : (is : ℕ → Bool) (count : ℕ) (rest : Option ℕ)
+    → IsFirst (λ i. is (suc i)) count rest
+    → IsFirst is (suc count) (cond (is 0) (some 0) (after 1 rest))
+first-cons is count rest found = at_front (is 0) refl rest found
+  where
+    later : (rest : Option ℕ) → is 0 ≡ false
+        → IsFirst (λ i. is (suc i)) count rest → IsFirst is (suc count) (after 1 rest)
+    later none front no_is = each
+      where
+        each : (i : ℕ) → i < suc count → is i ≡ false
+        each zero _ = front
+        each (suc i) below = no_is i (omega only below)
+    later (some place) front (below, here, before) =
+        let next : suc place ≡ 1 + place = omega only in
+        (omega only below, subst (λ it. is it ≡ true) next here, earlier)
+      where
+        earlier : (i : ℕ) → i < 1 + place → is i ≡ false
+        earlier zero _ = front
+        earlier (suc i) less = before i (omega only less)
+    at_front : (b : Bool) → is 0 ≡ b → (rest : Option ℕ)
+        → IsFirst (λ i. is (suc i)) count rest
+        → IsFirst is (suc count) (cond b (some 0) (after 1 rest))
+    at_front true here _ _ = (omega only, here, λ i less. absurd (omega only less))
+    at_front false front rest found = later rest front found
+
+pub last-cons : (is : ℕ → Bool) (count : ℕ) (rest : Option ℕ)
+    → IsLast (λ i. is (suc i)) count rest
+    → IsLast is (suc count) (last_or rest (cond (is 0) (some 0) none))
+last-cons is count (some place) (below, here, no_later) = (omega only below, here, later)
+  where
+    later : (i : ℕ) → suc place < i → i < suc count → is i ≡ false
+    later zero more _ = absurd (omega only more)
+    later (suc i) more less = no_later i (omega only more) (omega only less)
+last-cons is count none no_is = at_front (is 0) refl
+  where
+    later : (i : ℕ) → 0 < i → i < suc count → is i ≡ false
+    later zero more _ = absurd (omega only more)
+    later (suc i) _ less = no_is i (omega only less)
+    at_front : (b : Bool) → is 0 ≡ b → IsLast is (suc count) (cond b (some 0) none)
+    at_front true here = (omega only, here, later)
+    at_front false front = each
+      where
+        each : (i : ℕ) → i < suc count → is i ≡ false
+        each zero _ = front
+        each (suc i) less = no_is i (omega only less)

@@ -1,0 +1,263 @@
+//! Looking at 32 bytes at a time, and at 128 where nothing is found for long.
+
+use core::simd::prelude::*;
+use core::simd::{LaneCount, Mask, Simd, SupportedLaneCount};
+
+// ---- What to look for
+
+/// A set of bytes.
+pub(crate) trait Needle: Copy {
+    ghost hits: { Self → ℕ → Bool };
+
+    fn is_hit(self, byte: u8) -> bool
+        ensures { result ≡ hits self byte };
+
+    /// Which lanes have one of them.
+    fn marks<const N: usize>(self, group: Simd<u8, N>) -> Mask<i8, N>
+    where
+        LaneCount<N>: SupportedLaneCount,
+        ensures { specs.bools result ≡ specs.map (hits self) group };
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct One {
+    pub(crate) a: u8,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Either {
+    pub(crate) a: u8,
+    pub(crate) b: u8,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Any {
+    pub(crate) a: u8,
+    pub(crate) b: u8,
+    pub(crate) c: u8,
+}
+
+impl Needle for One {
+    ghost hits = { λ self. specs.is self.a };
+
+    #[inline(always)]
+    fn is_hit(self, byte: u8) -> bool {
+        byte == self.a
+    }
+
+    #[inline(always)]
+    fn marks<const N: usize>(self, group: Simd<u8, N>) -> Mask<i8, N>
+    where
+        LaneCount<N>: SupportedLaneCount,
+    {
+        group.simd_eq(Simd::splat(self.a))
+    }
+}
+
+impl Needle for Either {
+    ghost hits = { λ self. specs.is_either self.a self.b };
+
+    #[inline(always)]
+    fn is_hit(self, byte: u8) -> bool {
+        byte == self.a || byte == self.b
+    }
+
+    #[inline(always)]
+    fn marks<const N: usize>(self, group: Simd<u8, N>) -> Mask<i8, N>
+    where
+        LaneCount<N>: SupportedLaneCount,
+    {
+        group.simd_eq(Simd::splat(self.a)) | group.simd_eq(Simd::splat(self.b))
+    }
+}
+
+impl Needle for Any {
+    ghost hits = { λ self. specs.is_any self.a self.b self.c };
+
+    #[inline(always)]
+    fn is_hit(self, byte: u8) -> bool {
+        byte == self.a || byte == self.b || byte == self.c
+    }
+
+    #[inline(always)]
+    fn marks<const N: usize>(self, group: Simd<u8, N>) -> Mask<i8, N>
+    where
+        LaneCount<N>: SupportedLaneCount,
+    {
+        let either = group.simd_eq(Simd::splat(self.a)) | group.simd_eq(Simd::splat(self.b));
+        either | group.simd_eq(Simd::splat(self.c))
+    }
+}
+
+// ---- Groups of bytes
+
+#[inline(always)]
+pub(crate) fn load<const N: usize>(bytes: &[u8], at: usize) -> Simd<u8, N>
+where
+    LaneCount<N>: SupportedLaneCount,
+    requires { at + N ≤ length bytes.now }
+    ensures { result ≡ take N (drop at bytes.now) }
+{
+    unsafe { Simd::from_slice_unchecked(&bytes[at..]) }
+}
+
+/// Where the first hit is in the `N` bytes from `at` on.
+#[inline(always)]
+fn first_in<P: Needle, const N: usize>(needle: P, bytes: &[u8], at: usize) -> Option<usize>
+where
+    LaneCount<N>: SupportedLaneCount,
+    requires { (at + N ≤ length bytes.now) × (N ≤ 64) }
+    ensures { specs.IsFirst (λ i. specs.is_hit (P-Needle.hits needle) bytes.now (at + i)) N result }
+{
+    needle.marks(load::<N>(bytes, at)).first_set()
+}
+
+/// Where the last one is.
+#[inline(always)]
+fn last_in<P: Needle, const N: usize>(needle: P, bytes: &[u8], at: usize) -> Option<usize>
+where
+    LaneCount<N>: SupportedLaneCount,
+    requires { (at + N ≤ length bytes.now) × (N ≤ 64) }
+    ensures { specs.IsLast (λ i. specs.is_hit (P-Needle.hits needle) bytes.now (at + i)) N result }
+{
+    let bits = needle.marks(load::<N>(bytes, at)).to_bitmask();
+    if bits == 0 {
+        return None;
+    }
+    Some(63 - bits.leading_zeros() as usize)
+}
+
+/// Whether there is a hit in the 128 bytes from `at` on.
+#[inline(always)]
+fn is_in_four<P: Needle>(needle: P, bytes: &[u8], at: usize) -> bool
+    requires { at + 128 ≤ length bytes.now }
+    ensures { result ≡ false → (i : ℕ) → i < 128 → specs.is_hit (P-Needle.hits needle) bytes.now (at + i) ≡ false }
+{
+    let one = needle.marks(load::<32>(bytes, at)) | needle.marks(load::<32>(bytes, at + 32));
+    let two = needle.marks(load::<32>(bytes, at + 64)) | needle.marks(load::<32>(bytes, at + 96));
+    (one | two).any()
+}
+
+// ---- Forwards
+
+pub(crate) fn first<P: Needle>(needle: P, bytes: &[u8]) -> Option<usize>
+    ensures { result ≡ specs.first (P-Needle.hits needle) bytes.now }
+{
+    let len = bytes.len();
+    if len < 32 {
+        return first_short(needle, bytes);
+    }
+    // A hit is often near.
+    if let Some(place) = first_in::<P, 32>(needle, bytes, 0) {
+        return Some(place);
+    }
+    let mut at = 32;
+    'fours: while len - at >= 128 && !is_in_four(needle, bytes, at) {
+        at += 128;
+    }
+    'groups: while len - at >= 32 {
+        if let Some(place) = first_in::<P, 32>(needle, bytes, at) {
+            return Some(at + place);
+        }
+        at += 32;
+    }
+    // The last group may overlap what was passed.
+    Some(len - 32 + first_in::<P, 32>(needle, bytes, len - 32)?)
+}
+
+fn first_short<P: Needle>(needle: P, bytes: &[u8]) -> Option<usize>
+    requires { length bytes.now < 32 }
+    ensures { result ≡ specs.first (P-Needle.hits needle) bytes.now }
+{
+    let len = bytes.len();
+    if len >= 16 {
+        return first_of_ends::<P, 16>(needle, bytes);
+    }
+    if len >= 8 {
+        return first_of_ends::<P, 8>(needle, bytes);
+    }
+    let mut at = 0;
+    while at < len {
+        if needle.is_hit(bytes[at]) {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
+}
+
+/// Two groups cover the bytes, and may overlap.
+#[inline(always)]
+fn first_of_ends<P: Needle, const N: usize>(needle: P, bytes: &[u8]) -> Option<usize>
+where
+    LaneCount<N>: SupportedLaneCount,
+    requires { (N ≤ length bytes.now) × (length bytes.now ≤ 2 * N) × (N ≤ 64) }
+    ensures { result ≡ specs.first (P-Needle.hits needle) bytes.now }
+{
+    let len = bytes.len();
+    if let Some(place) = first_in::<P, N>(needle, bytes, 0) {
+        return Some(place);
+    }
+    Some(len - N + first_in::<P, N>(needle, bytes, len - N)?)
+}
+
+// ---- Backwards
+
+pub(crate) fn last<P: Needle>(needle: P, bytes: &[u8]) -> Option<usize>
+    ensures { result ≡ specs.last (P-Needle.hits needle) bytes.now }
+{
+    let len = bytes.len();
+    if len < 32 {
+        return last_short(needle, bytes);
+    }
+    if let Some(place) = last_in::<P, 32>(needle, bytes, len - 32) {
+        return Some(len - 32 + place);
+    }
+    // Nothing from `end` on is a hit.
+    let mut end = len - 32;
+    'fours: while end >= 128 && !is_in_four(needle, bytes, end - 128) {
+        end -= 128;
+    }
+    'groups: while end >= 32 {
+        if let Some(place) = last_in::<P, 32>(needle, bytes, end - 32) {
+            return Some(end - 32 + place);
+        }
+        end -= 32;
+    }
+    last_in::<P, 32>(needle, bytes, 0)
+}
+
+fn last_short<P: Needle>(needle: P, bytes: &[u8]) -> Option<usize>
+    requires { length bytes.now < 32 }
+    ensures { result ≡ specs.last (P-Needle.hits needle) bytes.now }
+{
+    let len = bytes.len();
+    if len >= 16 {
+        return last_of_ends::<P, 16>(needle, bytes);
+    }
+    if len >= 8 {
+        return last_of_ends::<P, 8>(needle, bytes);
+    }
+    let mut end = len;
+    while end > 0 {
+        if needle.is_hit(bytes[end - 1]) {
+            return Some(end - 1);
+        }
+        end -= 1;
+    }
+    None
+}
+
+#[inline(always)]
+fn last_of_ends<P: Needle, const N: usize>(needle: P, bytes: &[u8]) -> Option<usize>
+where
+    LaneCount<N>: SupportedLaneCount,
+    requires { (N ≤ length bytes.now) × (length bytes.now ≤ 2 * N) × (N ≤ 64) }
+    ensures { result ≡ specs.last (P-Needle.hits needle) bytes.now }
+{
+    let len = bytes.len();
+    if let Some(place) = last_in::<P, N>(needle, bytes, len - N) {
+        return Some(len - N + place);
+    }
+    last_in::<P, N>(needle, bytes, 0)
+}

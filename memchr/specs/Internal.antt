@@ -1,0 +1,39 @@
+-- What the parts of the code promise each other. No claim on the crate's functions depends on this file.
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.memchr.specs.Search use starts_with
+from native.Bits use test_bit
+from native.List use drop, get_or
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- The first of the places below `count` where `is` holds.
+abbrev pub IsFirst : (is : ℕ → Bool) (count : ℕ) → Option ℕ → Type 0
+IsFirst is count none = (i : ℕ) → i < count → is i ≡ false
+IsFirst is count (some place) =
+    (place < count) × (is place ≡ true) × ((i : ℕ) → i < place → is i ≡ false)
+
+-- The last one.
+abbrev pub IsLast : (is : ℕ → Bool) (count : ℕ) → Option ℕ → Type 0
+IsLast is count none = (i : ℕ) → i < count → is i ≡ false
+IsLast is count (some place) =
+    (place < count) × (is place ≡ true) × ((i : ℕ) → place < i → i < count → is i ≡ false)
+
+-- No place from `from` up to `to` is one.
+abbrev pub NoneIn : (is : ℕ → Bool) (from to : ℕ) → Type 0
+NoneIn is from to = (i : ℕ) → from ≤ i → i < to → is i ≡ false
+
+-- Whether a byte is looked for.
+abbrev pub is_hit : (hit : ℕ → Bool) → List ℕ → ℕ → Bool
+is_hit hit bytes i = hit (get_or bytes i 0)
+
+-- Whether the needle is at this place.
+abbrev pub is_at : (needle text : List ℕ) → ℕ → Bool
+is_at needle text i = starts_with needle (drop i text)
+
+-- The marks are for 32 places, and each place where `is` holds has one.
+abbrev pub Covers : (is : ℕ → Bool) (marks : ℕ) → Type 0
+Covers is marks =
+    (marks < 2 ^ 32) × ((i : ℕ) → i < 32 → is i ≡ true → test_bit marks i ≡ true)

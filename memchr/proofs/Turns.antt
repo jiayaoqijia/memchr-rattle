@@ -1,0 +1,167 @@
+-- What one turn of a search says of all the places, in the words of the spec.
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.memchr.crate.proofs.Finds use
+    find-is, first-is, fits, last-is, rfind-is, same_byte
+from Rattle.memchr.crate.proofs.Marked use not_true
+from Rattle.memchr.crate.proofs.Places use
+    fewer, first-unique, found_first, found_last, join, last-unique, missed, nowhere
+from Rattle.memchr.specs.Internal use IsFirst, IsLast, NoneIn, is_at, is_hit
+from Rattle.memchr.specs.Search use find, first, last, rfind
+from native.List use drop, get_elem?, get_elem?-eq-get_or, get_or, get_or-drop, length, length-drop
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Option use Option, none, some
+from std.Path use refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- Groups, whose result is in `result`
+
+mod _ (is : ℕ → Bool) (total : ℕ) (result : Option ℕ) where
+  -- Forwards, nothing was found up to `at'`, and the group starts at `at`.
+  pub hit_first : (at at' count place : ℕ)
+      → at ≤ at'
+      → at + count ≤ total
+      → NoneIn is 0 at'
+      → IsFirst (λ i. is (at + i)) count result
+      → result ≡ some place
+      → IsFirst is total (some (at + place))
+  hit_first at at' count place low inside passed found same =
+      found_first is total at count place (fewer is 0 0 at at' (omega only) low passed) inside
+        (subst (IsFirst (λ i. is (at + i)) count) same found)
+
+  pub miss_first : (at at' count : ℕ)
+      → at ≤ at'
+      → NoneIn is 0 at'
+      → IsFirst (λ i. is (at + i)) count result
+      → result ≡ none
+      → NoneIn is 0 (at + count)
+  miss_first at at' count low passed found same =
+      join is 0 at' at (at + count) low passed
+        (missed is at count (subst (IsFirst (λ i. is (at + i)) count) same found))
+
+  -- Backwards, nothing was found from `end` on.
+  pub hit_last : (at end count place : ℕ)
+      → end ≤ at + count
+      → at + count ≤ total
+      → NoneIn is end total
+      → IsLast (λ i. is (at + i)) count result
+      → result ≡ some place
+      → IsLast is total (some (at + place))
+  hit_last at end count place low inside passed found same =
+      found_last is total at count place
+        (fewer is end (at + count) total total low (omega only) passed) inside
+        (subst (IsLast (λ i. is (at + i)) count) same found)
+
+  pub miss_last : (at end count : ℕ)
+      → end ≤ at + count
+      → NoneIn is end total
+      → IsLast (λ i. is (at + i)) count result
+      → result ≡ none
+      → NoneIn is at total
+  miss_last at end count low passed found same =
+      join is at (at + count) end total low
+        (missed is at count (subst (IsLast (λ i. is (at + i)) count) same found)) passed
+
+-- The last group backwards starts at 0, and its result is the search's.
+pub at_start : (is : ℕ → Bool) (total end count : ℕ) (result : Option ℕ)
+    → end ≤ count → count ≤ total → NoneIn is end total
+    → IsLast (λ i. is (0 + i)) count result → IsLast is total result
+at_start is total end count none low inside passed found =
+    nowhere is total
+      (miss_last is total none 0 end count (omega only low) passed found refl)
+at_start is total end count (some place) low inside passed found =
+    let same : 0 + place ≡ place = omega only in
+    subst (λ it. IsLast is total (some it)) same
+      (hit_last is total (some place) 0 end count place (omega only low) (omega only inside) passed
+        found refl)
+
+-- ---- One place
+
+pub one_first : (is : ℕ → Bool) (total at : ℕ)
+    → at < total → NoneIn is 0 at → is at ≡ true → IsFirst is total (some at)
+one_first is total at below passed here = (below, here, λ i less. passed i (omega only) less)
+
+pub one_last : (is : ℕ → Bool) (total at : ℕ)
+    → at < total → NoneIn is (suc at) total → is at ≡ true → IsLast is total (some at)
+one_last is total at below passed here = (below, here, λ i more less. passed i more less)
+
+pub one_more : (is : ℕ → Bool) (at : ℕ) → NoneIn is 0 at → is at ≡ false → NoneIn is 0 (at + 1)
+one_more is at passed here =
+    join is 0 at at (at + 1) (omega only) passed
+      (λ i above below.
+        let same : at ≡ i = omega only (above, below) in subst (λ it. is it ≡ false) same here)
+
+pub one_less_place : (is : ℕ → Bool) (total end : ℕ)
+    → 0 < end → NoneIn is end total → is (end - 1) ≡ false → NoneIn is (end - 1) total
+one_less_place is total end some_left passed here =
+    join is (end - 1) end end total (omega only)
+      (λ i above below.
+        let same : end - 1 ≡ i = omega only (above, below, some_left) in
+        subst (λ it. is it ≡ false) same here)
+      passed
+
+-- ---- The spec's answers
+
+pub is_first : (hit : ℕ → Bool) (bytes : List ℕ) (result : Option ℕ)
+    → IsFirst (is_hit hit bytes) (length bytes) result → result ≡ first hit bytes
+is_first hit bytes result found =
+    first-unique (is_hit hit bytes) (length bytes) result (first hit bytes) found (first-is hit bytes)
+
+pub is_last : (hit : ℕ → Bool) (bytes : List ℕ) (result : Option ℕ)
+    → IsLast (is_hit hit bytes) (length bytes) result → result ≡ last hit bytes
+is_last hit bytes result found =
+    last-unique (is_hit hit bytes) (length bytes) result (last hit bytes) found (last-is hit bytes)
+
+pub is_find : (needle text : List ℕ) (result : Option ℕ)
+    → IsFirst (is_at needle text) (suc (length text)) result → result ≡ find needle text
+is_find needle text result found =
+    first-unique (is_at needle text) (suc (length text)) result (find needle text) found
+      (find-is needle text)
+
+pub is_rfind : (needle text : List ℕ) (result : Option ℕ)
+    → IsLast (is_at needle text) (suc (length text)) result → result ≡ rfind needle text
+is_rfind needle text result found =
+    last-unique (is_at needle text) (suc (length text)) result (rfind needle text) found
+      (rfind-is needle text)
+
+-- ---- Bytes and needles at a place
+
+pub element : (bytes : List ℕ) (i byte : ℕ)
+    → i < length bytes → get_elem? bytes i ≡ some byte → get_or bytes i 0 ≡ byte
+element bytes i byte below is = cc only (get_elem?-eq-get_or bytes 0 below, is)
+
+-- Where less text is left than the needle has, it can't be.
+pub too_late : (needle text : List ℕ) (from : ℕ)
+    → length text < from + length needle → NoneIn (is_at needle text) from (suc (length text))
+too_late needle text from short i above below =
+    not_true (is_at needle text i) λ here.
+      absurd (omega only (fits needle (drop i text) here, length-drop i text, short, above, below))
+
+-- Four groups of 32 places.
+pub in_four : (is : ℕ → Bool) (at : ℕ)
+    → NoneIn is at (at + 32)
+    → NoneIn is (at + 32) (at + 32 + 32)
+    → NoneIn is (at + 64) (at + 64 + 32)
+    → NoneIn is (at + 96) (at + 96 + 32)
+    → (i : ℕ) → i < 128 → is (at + i) ≡ false
+in_four is at one two three four i less =
+    join is at (at + 32) (at + 32) (at + 96 + 32) (omega only) one
+      (join is (at + 32) (at + 32 + 32) (at + 64) (at + 96 + 32) (omega only) two
+        (join is (at + 64) (at + 64 + 32) (at + 96) (at + 96 + 32) (omega only) three four))
+      (at + i) (omega only) (omega only less)
+
+-- One byte of the needle isn't at its place.
+pub not_there : (needle text : List ℕ) (at i here wanted : ℕ)
+    → i < length needle
+    → at + length needle ≤ length text
+    → get_elem? text (at + i) ≡ some here
+    → get_elem? needle i ≡ some wanted
+    → (here ≡ wanted → ⊥)
+    → is_at needle text at ≡ false
+not_there needle text at i here wanted i_in inside here_is wanted_is apart =
+    not_true (is_at needle text at) λ found.
+      apart
+        (sym (element text (at + i) here (omega only (i_in, inside)) here_is)
+          ∙ sym (get_or-drop at text i 0)
+          ∙ same_byte needle (drop at text) i found i_in
+          ∙ element needle i wanted i_in wanted_is)

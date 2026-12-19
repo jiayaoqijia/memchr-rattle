@@ -1,0 +1,519 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Finds
+pub mod Marked
+pub mod Masks
+pub mod Places
+pub mod Turns
+
+from Prim.Native.Nat use log2, suc, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.core.crate.impls.Scalars use cmp-scalars-impl-PartialEq-for-u8-eq as u8_eq
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Lemmas.Numbers.Integers.Bits use one_shifted
+from Rattle.core.specs.Numbers.Simd use any
+from Rattle.memchr.crate.needs use
+    memmem-candidates-returns-goal, memmem-find-groups-preserved-goal,
+    memmem-find-places-preserved-goal, memmem-find-returns-goal, memmem-find-returns-in-Some-goal,
+    memmem-find-returns-in_err-first_in-goal, memmem-find-returns-then-end-ge31-goal,
+    memmem-find-returns-then-is_at-goal, memmem-find-returns-then-len-eq1-goal,
+    memmem-find-returns-then-len-len-goal, memmem-first_in-returns-then-marks-eq0-goal,
+    memmem-first_marked-is_at-requires-goal, memmem-first_marked-loop-left-preserved-goal,
+    memmem-first_marked-returns-goal, memmem-first_marked-returns-then-is_at-goal,
+    memmem-is_at-returns-goal, memmem-last_in-returns-then-marks-eq0-goal,
+    memmem-last_marked-is_at-requires-goal, memmem-last_marked-loop-left-preserved-goal,
+    memmem-last_marked-loop-left-smaller-goal, memmem-last_marked-nonzero_rem-left-goal,
+    memmem-last_marked-returns-goal, memmem-last_marked-returns-then-is_at-goal,
+    memmem-rfind-groups-init-goal, memmem-rfind-groups-preserved-goal,
+    memmem-rfind-places-init-goal, memmem-rfind-places-preserved-goal, memmem-rfind-returns-goal,
+    memmem-rfind-returns-in-Some-goal, memmem-rfind-returns-then-end-ge32-goal,
+    memmem-rfind-returns-then-is_at-goal, memmem-rfind-returns-then-len-eq0-goal,
+    memmem-rfind-returns-then-len-eq1-goal, memmem-rfind-returns-then-len-len-goal,
+    scan-first-fours-preserved-goal, scan-first-groups-preserved-goal, scan-first-returns-goal,
+    scan-first-returns-in-Some-2-goal, scan-first-returns-in-Some-goal,
+    scan-first-returns-in_err-first_in-goal, scan-first_in-returns-goal,
+    scan-first_of_ends-returns-goal, scan-first_of_ends-returns-in-Some-goal,
+    scan-first_of_ends-returns-in_err-first_in-goal, scan-first_short-returns-goal,
+    scan-first_short-returns-then-is_hit-goal, scan-impl-Needle-for-Any-marks-returns-goal,
+    scan-impl-Needle-for-Either-marks-returns-goal, scan-impl-Needle-for-One-marks-returns-goal,
+    scan-is_in_four-returns-goal, scan-last-fours-init-goal, scan-last-fours-preserved-goal,
+    scan-last-groups-preserved-goal, scan-last-returns-goal, scan-last-returns-in-Some-2-goal,
+    scan-last-returns-in-Some-goal, scan-last_in-returns-goal,
+    scan-last_in-returns-then-bits-eq0-goal, scan-last_of_ends-returns-goal,
+    scan-last_of_ends-returns-in-Some-goal, scan-last_short-returns-then-is_hit-goal
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.memchr.crate.proofs.Finds use
+    empty, find-single, fits, rfind-empty, rfind-single, single
+from Rattle.memchr.crate.proofs.Marked use
+    after_highest, before_lowest, fewer_highest, highest_inside, lowest_inside, none_marked,
+    without_highest, without_lowest
+from Rattle.memchr.crate.proofs.Masks use
+    any_either, candidate, compared, either_of, group_first, group_last, group_missed, group_none,
+    length-either, mask_length, same_text
+from Rattle.memchr.crate.proofs.Places use fewer, join, missed, nowhere
+from Rattle.memchr.crate.proofs.Turns use
+    at_start, element, hit_first, hit_last, in_four, is_find, is_first, is_last, is_rfind,
+    miss_first, miss_last, not_there, one_first, one_last, one_less_place, one_more, too_late
+from Rattle.memchr.specs.Internal use Covers, IsFirst, IsLast, NoneIn, is_at, is_hit
+from Rattle.memchr.specs.Search use find, first, is, rfind
+from native.Bits use test_bit, two-pow-pos
+from native.Bool use eqb
+from native.List use drop, drop-take, length, take
+from std.Bool use ◌||◌
+from std.List use map, zip_with
+from std.Logic use inl, inr
+from std.Option use none, some
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = with_elements
+
+pub scan-first-returns-in-Some {𝓁} : scan-first-returns-in-Some-goal {𝓁}
+scan-first-returns-in-Some generics known =
+    is_first (generics.P-Needle.hits known.args.needle) known.args.bytes.now _ (subst (λ it. IsFirst (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) (some it)) (let same : 0 + known.in-Some.field-0 ≡ known.in-Some.field-0 = omega only in same)
+        (hit_first (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.first_in.result 0 0 32 known.in-Some.field-0 (omega only) (omega only (known.if-len-lt32.is, known.len-len.ensures.value))
+          (λ i _ less. absurd (omega only less)) known.first_in.ensures.value known.in-Some.is))
+
+pub scan-first-fours-preserved {𝓁} : scan-first-fours-preserved-goal {𝓁}
+scan-first-fours-preserved generics known =
+    (
+    omega only (known.len-len.ensures.value, known.at.is, known.if-len-ge128.is, known.fours.invariant.0),
+    subst (NoneIn (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) 0) (sym known.at.is)
+      (join (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) 0 known.fours.at known.fours.at (known.fours.at + 128) (omega only) known.fours.invariant.1
+        (missed (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) known.fours.at 128 (known.is_in_four.ensures.value known.if-not-is_in_four.is))),
+  )
+
+pub scan-first-returns-in-Some-2 {𝓁} : scan-first-returns-in-Some-2-goal {𝓁}
+scan-first-returns-in-Some-2 generics known =
+    is_first (generics.P-Needle.hits known.args.needle) known.args.bytes.now _
+      (hit_first (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.first_in-2.result known.groups.at known.groups.at 32 known.in-Some-first_in.field-0
+        (omega only) (omega only (known.len-len.ensures.value, known.groups-test.is)) known.groups.invariant.1
+        known.first_in-2.ensures.value known.in-Some-first_in.is)
+
+pub scan-first-groups-preserved {𝓁} : scan-first-groups-preserved-goal {𝓁}
+scan-first-groups-preserved generics known =
+    (
+    omega only (known.len-len.ensures.value, known.at.is, known.groups-test.is, known.groups.invariant.0),
+    subst (NoneIn (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) 0) (sym known.at.is)
+      (miss_first (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.first_in-2.result known.groups.at known.groups.at 32 (omega only)
+        known.groups.invariant.1 known.first_in-2.ensures.value known.in-None-first_in.is),
+  )
+
+pub scan-first-returns-in_err-first_in {𝓁} : scan-first-returns-in_err-first_in-goal {𝓁}
+scan-first-returns-in_err-first_in generics known =
+    is_first (generics.P-Needle.hits known.args.needle) known.args.bytes.now none
+      (nowhere (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now)
+        (subst (NoneIn (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) 0) (let same : known.len-len.result - 32 + 32 ≡ (length known.args.bytes.now) = omega only (known.len-len.ensures.value, known.if-len-lt32.is) in same)
+          (miss_first (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.first_in-3.result (known.len-len.result - 32) known.groups.at 32
+            (omega only known.groups-test.is) known.groups.invariant.1 known.first_in-3.ensures.value
+            known.in_err-first_in.is)))
+
+pub scan-first-returns {𝓁} : scan-first-returns-goal {𝓁}
+scan-first-returns generics known =
+    is_first (generics.P-Needle.hits known.args.needle) known.args.bytes.now _
+      (hit_first (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.first_in-3.result (known.len-len.result - 32) known.groups.at 32 known.in_ok-first_in.field-0
+        (omega only known.groups-test.is) (omega only (known.len-len.ensures.value, known.if-len-lt32.is)) known.groups.invariant.1
+        known.first_in-3.ensures.value known.in_ok-first_in.is)
+
+pub scan-first_short-returns-then-is_hit {𝓁} : scan-first_short-returns-then-is_hit-goal {𝓁}
+scan-first_short-returns-then-is_hit generics known =
+    is_first (generics.P-Needle.hits known.args.needle) known.args.bytes.now _
+      (one_first (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.loop-at.at (omega only (known.len-len.ensures.value, known.loop-at-test.is)) known.loop-at.invariant.1
+        (ap (generics.P-Needle.hits known.args.needle) (element known.args.bytes.now known.loop-at.at known.element-bytes.value
+            (omega only (known.len-len.ensures.value, known.loop-at-test.is)) known.element-bytes.is)
+          ∙ sym known.is_hit.ensures.value ∙ known.if-is_hit.is))
+
+pub scan-first_short-returns {𝓁} : scan-first_short-returns-goal {𝓁}
+scan-first_short-returns generics known =
+    is_first (generics.P-Needle.hits known.args.needle) known.args.bytes.now none
+      (nowhere (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now)
+        (fewer (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) 0 0 (length known.args.bytes.now) known.loop-at.at (omega only) (omega only (known.len-len.ensures.value, known.loop-at-test.is)) known.loop-at.invariant.1))
+
+pub scan-first_of_ends-returns-in-Some {𝓁} : scan-first_of_ends-returns-in-Some-goal {𝓁}
+scan-first_of_ends-returns-in-Some generics known =
+    is_first (generics.P-Needle.hits known.args.needle) known.args.bytes.now _ (subst (λ it. IsFirst (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) (some it)) (let same : 0 + known.in-Some.field-0 ≡ known.in-Some.field-0 = omega only in same)
+        (hit_first (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.first_in.result 0 0 generics.N known.in-Some.field-0 (omega only) (omega only (known.requires.0))
+          (λ i _ less. absurd (omega only less)) known.first_in.ensures.value known.in-Some.is))
+
+pub scan-first_of_ends-returns-in_err-first_in {𝓁} : scan-first_of_ends-returns-in_err-first_in-goal {𝓁}
+scan-first_of_ends-returns-in_err-first_in generics known =
+    is_first (generics.P-Needle.hits known.args.needle) known.args.bytes.now none
+      (nowhere (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now)
+        (subst (NoneIn (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) 0) (let same : known.len-len.result - generics.N + generics.N ≡ (length known.args.bytes.now) = omega only (known.len-len.ensures.value, known.requires.0) in same)
+          (miss_first (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.first_in-2.result (known.len-len.result - generics.N) (0 + generics.N) generics.N
+            (omega only (known.len-len.ensures.value, known.requires.1)) (miss_first (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.first_in.result 0 0 generics.N (omega only) (λ i _ less. absurd (omega only less))
+          known.first_in.ensures.value known.in-None.is) known.first_in-2.ensures.value known.in_err-first_in.is)))
+
+pub scan-first_of_ends-returns {𝓁} : scan-first_of_ends-returns-goal {𝓁}
+scan-first_of_ends-returns generics known =
+    is_first (generics.P-Needle.hits known.args.needle) known.args.bytes.now _
+      (hit_first (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.first_in-2.result (known.len-len.result - generics.N) (0 + generics.N) generics.N known.in_ok-first_in.field-0
+        (omega only (known.len-len.ensures.value, known.requires.1)) (omega only (known.len-len.ensures.value, known.requires.0)) (miss_first (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.first_in.result 0 0 generics.N (omega only) (λ i _ less. absurd (omega only less))
+          known.first_in.ensures.value known.in-None.is)
+        known.first_in-2.ensures.value known.in_ok-first_in.is)
+
+pub scan-last-returns-in-Some {𝓁} : scan-last-returns-in-Some-goal {𝓁}
+scan-last-returns-in-Some generics known =
+    is_last (generics.P-Needle.hits known.args.needle) known.args.bytes.now _
+      (hit_last (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.last_in.result (known.len-len.result - 32) (length known.args.bytes.now) 32 known.in-Some.field-0
+        (omega only (known.len-len.ensures.value, known.if-len-lt32.is)) (omega only (known.len-len.ensures.value, known.if-len-lt32.is)) (λ i above less. absurd (omega only (above, less)))
+        known.last_in.ensures.value known.in-Some.is)
+
+pub scan-last_of_ends-returns-in-Some {𝓁} : scan-last_of_ends-returns-in-Some-goal {𝓁}
+scan-last_of_ends-returns-in-Some generics known =
+    is_last (generics.P-Needle.hits known.args.needle) known.args.bytes.now _
+      (hit_last (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.last_in.result (known.len-len.result - generics.N) (length known.args.bytes.now) generics.N known.in-Some.field-0
+        (omega only (known.len-len.ensures.value, known.requires.0)) (omega only (known.len-len.ensures.value, known.requires.0)) (λ i above less. absurd (omega only (above, less)))
+        known.last_in.ensures.value known.in-Some.is)
+
+pub scan-last-fours-init {𝓁} : scan-last-fours-init-goal {𝓁}
+scan-last-fours-init generics known =
+    (
+    omega only (known.len-len.ensures.value, known.end.is),
+    subst (λ it. NoneIn (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) it (length known.args.bytes.now)) (sym known.end.is)
+      (miss_last (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.last_in.result (known.len-len.result - 32) (length known.args.bytes.now) 32 (omega only (known.len-len.ensures.value, known.if-len-lt32.is))
+        (λ i above less. absurd (omega only (above, less))) known.last_in.ensures.value known.in-None.is),
+  )
+
+pub scan-last-fours-preserved {𝓁} : scan-last-fours-preserved-goal {𝓁}
+scan-last-fours-preserved generics known =
+    (
+    omega only (known.end-2.is, known.fours.invariant.0),
+    subst (λ it. NoneIn (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) it (length known.args.bytes.now)) (sym known.end-2.is)
+      (join (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (known.fours.end - 128) (known.fours.end - 128 + 128) known.fours.end (length known.args.bytes.now) (omega only known.if-end-ge128.is)
+        (missed (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (known.fours.end - 128) 128 (known.is_in_four.ensures.value known.if-not-is_in_four.is))
+        known.fours.invariant.1),
+  )
+
+pub scan-last-returns-in-Some-2 {𝓁} : scan-last-returns-in-Some-2-goal {𝓁}
+scan-last-returns-in-Some-2 generics known =
+    is_last (generics.P-Needle.hits known.args.needle) known.args.bytes.now _
+      (hit_last (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.last_in-2.result (known.groups.end - 32) known.groups.end 32 known.in-Some-last_in.field-0
+        (omega only) (omega only (known.groups.invariant.0, known.groups-test.is)) known.groups.invariant.1
+        known.last_in-2.ensures.value known.in-Some-last_in.is)
+
+pub scan-last-groups-preserved {𝓁} : scan-last-groups-preserved-goal {𝓁}
+scan-last-groups-preserved generics known =
+    (
+    omega only (known.end-2.is, known.groups.invariant.0),
+    subst (λ it. NoneIn (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) it (length known.args.bytes.now)) (sym known.end-2.is)
+      (miss_last (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.last_in-2.result (known.groups.end - 32) known.groups.end 32 (omega only)
+        known.groups.invariant.1 known.last_in-2.ensures.value known.in-None-last_in.is),
+  )
+
+pub scan-last-returns {𝓁} : scan-last-returns-goal {𝓁}
+scan-last-returns generics known =
+    is_last (generics.P-Needle.hits known.args.needle) known.args.bytes.now _
+      (at_start (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.groups.end 32 known.last_in-3.result (omega only known.groups-test.is)
+        (omega only (known.len-len.ensures.value, known.if-len-lt32.is)) known.groups.invariant.1 known.last_in-3.ensures.value)
+
+pub scan-last_of_ends-returns {𝓁} : scan-last_of_ends-returns-goal {𝓁}
+scan-last_of_ends-returns generics known =
+    is_last (generics.P-Needle.hits known.args.needle) known.args.bytes.now _
+      (at_start (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) (known.len-len.result - generics.N) generics.N known.last_in-2.result (omega only (known.len-len.ensures.value, known.requires.1))
+        known.requires.0 (miss_last (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) known.last_in.result (known.len-len.result - generics.N) (length known.args.bytes.now) generics.N (omega only (known.len-len.ensures.value, known.requires.0))
+        (λ i above less. absurd (omega only (above, less))) known.last_in.ensures.value known.in-None.is) known.last_in-2.ensures.value)
+
+pub scan-last_short-returns-then-is_hit {𝓁} : scan-last_short-returns-then-is_hit-goal {𝓁}
+scan-last_short-returns-then-is_hit generics known =
+    is_last (generics.P-Needle.hits known.args.needle) known.args.bytes.now _
+      (one_last (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) (length known.args.bytes.now) (known.loop-end.end - 1) (omega only (known.loop-end.invariant.0, known.loop-end-test.is))
+        (fewer (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) known.loop-end.end (suc (known.loop-end.end - 1)) (length known.args.bytes.now) (length known.args.bytes.now) (omega only) (omega only) known.loop-end.invariant.1)
+        (ap (generics.P-Needle.hits known.args.needle) (element known.args.bytes.now (known.loop-end.end - 1) known.element-bytes.value
+            (omega only (known.loop-end.invariant.0, known.loop-end-test.is)) known.element-bytes.is)
+          ∙ sym known.is_hit.ensures.value ∙ known.if-is_hit.is))
+
+pub scan-impl-Needle-for-One-marks-returns {𝓁} : scan-impl-Needle-for-One-marks-returns-goal {𝓁}
+scan-impl-Needle-for-One-marks-returns generics known =
+    compared known.args.self.a generics.N known.args.group known.splat.result _ known.simd_eq.ensures.value known.splat.ensures.value known.ranges.group-length
+
+pub scan-impl-Needle-for-Either-marks-returns {𝓁} : scan-impl-Needle-for-Either-marks-returns-goal {𝓁}
+scan-impl-Needle-for-Either-marks-returns generics known =
+    known.bitor.ensures.value
+      ∙ (λ i. zip_with (λ x y. x || y) ((compared known.args.self.a generics.N known.args.group known.splat.result _ known.simd_eq.ensures.value known.splat.ensures.value known.ranges.group-length) i) ((compared known.args.self.b generics.N known.args.group known.splat-2.result _ known.simd_eq-2.ensures.value known.splat-2.ensures.value known.ranges.group-length) i))
+      ∙ either_of (λ x. eqb x known.args.self.a) (λ x. eqb x known.args.self.b) known.args.group
+
+pub scan-impl-Needle-for-Any-marks-returns {𝓁} : scan-impl-Needle-for-Any-marks-returns-goal {𝓁}
+scan-impl-Needle-for-Any-marks-returns generics known =
+    known.bitor.ensures.value
+      ∙ (λ i. zip_with (λ x y. x || y) ((known.bitor-either.ensures.value
+      ∙ (λ i. zip_with (λ x y. x || y) ((compared known.args.self.a generics.N known.args.group known.splat.result _ known.simd_eq.ensures.value known.splat.ensures.value known.ranges.group-length) i) ((compared known.args.self.b generics.N known.args.group known.splat-2.result _ known.simd_eq-2.ensures.value known.splat-2.ensures.value known.ranges.group-length) i))
+      ∙ either_of (λ x. eqb x known.args.self.a) (λ x. eqb x known.args.self.b) known.args.group) i) ((compared known.args.self.c generics.N known.args.group known.splat-3.result _ known.simd_eq-3.ensures.value known.splat-3.ensures.value known.ranges.group-length) i))
+      ∙ either_of (λ x. eqb x known.args.self.a || eqb x known.args.self.b) (λ x. eqb x known.args.self.c) known.args.group
+
+pub scan-first_in-returns {𝓁} : scan-first_in-returns-goal {𝓁}
+scan-first_in-returns generics known =
+    group_first (generics.P-Needle.hits known.args.needle) known.args.bytes.now known.args.at generics.N _ known.requires.0
+      (known.marks.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load.ensures.value) known.first_set.result known.first_set.ensures.first
+
+pub scan-last_in-returns-then-bits-eq0 {𝓁} : scan-last_in-returns-then-bits-eq0-goal {𝓁}
+scan-last_in-returns-then-bits-eq0 generics known =
+    group_none (generics.P-Needle.hits known.args.needle) known.args.bytes.now known.args.at generics.N _ known.requires.0
+      (known.marks.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load.ensures.value) known.to_bitmask-bits.result known.to_bitmask-bits.ensures.bits known.if-bits-eq0.is
+
+pub scan-last_in-returns {𝓁} : scan-last_in-returns-goal {𝓁}
+scan-last_in-returns generics known =
+    let some_are : 0 < known.to_bitmask-bits.result = omega only known.if-bits-eq0.is in
+    group_last (generics.P-Needle.hits known.args.needle) known.args.bytes.now known.args.at generics.N _ known.requires.0
+      (known.marks.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load.ensures.value) known.to_bitmask-bits.result (63 - known.leading_zeros.result)
+      known.to_bitmask-bits.ensures.bits some_are
+      (omega only (known.leading_zeros.ensures.value.above_one some_are))
+
+pub scan-is_in_four-returns {𝓁} : scan-is_in_four-returns-goal {𝓁}
+scan-is_in_four-returns generics known =
+    λ none_is i less.
+      let one_length = length-either _ _ 32 (mask_length (generics.P-Needle.hits known.args.needle) known.args.bytes.now known.args.at 32 _ (omega only known.requires) (known.marks.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load.ensures.value)) (mask_length (generics.P-Needle.hits known.args.needle) known.args.bytes.now (known.args.at + 32) 32 _ (omega only known.requires) (known.marks-2.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load-2.ensures.value)) in
+      let two_length = length-either _ _ 32 (mask_length (generics.P-Needle.hits known.args.needle) known.args.bytes.now (known.args.at + 64) 32 _ (omega only known.requires) (known.marks-3.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load-3.ensures.value)) (mask_length (generics.P-Needle.hits known.args.needle) known.args.bytes.now (known.args.at + 96) 32 _ (omega only known.requires) (known.marks-4.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load-4.ensures.value)) in
+      let one_is = known.bitor-one.ensures.value in
+      let two_is = known.bitor-two.ensures.value in
+      let halves = any_either _ _ (ap length one_is ∙ one_length ∙ sym two_length ∙ sym (ap length two_is))
+            (ap any (sym known.bitor.ensures.value) ∙ sym known.any.ensures.value ∙ none_is) in
+      let one = any_either _ _ ((mask_length (generics.P-Needle.hits known.args.needle) known.args.bytes.now known.args.at 32 _ (omega only known.requires) (known.marks.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load.ensures.value)) ∙ sym (mask_length (generics.P-Needle.hits known.args.needle) known.args.bytes.now (known.args.at + 32) 32 _ (omega only known.requires) (known.marks-2.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load-2.ensures.value))) (ap any (sym one_is) ∙ halves.0) in
+      let two = any_either _ _ ((mask_length (generics.P-Needle.hits known.args.needle) known.args.bytes.now (known.args.at + 64) 32 _ (omega only known.requires) (known.marks-3.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load-3.ensures.value)) ∙ sym (mask_length (generics.P-Needle.hits known.args.needle) known.args.bytes.now (known.args.at + 96) 32 _ (omega only known.requires) (known.marks-4.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load-4.ensures.value))) (ap any (sym two_is) ∙ halves.1) in
+      in_four (is_hit (generics.P-Needle.hits known.args.needle) known.args.bytes.now) known.args.at (group_missed (generics.P-Needle.hits known.args.needle) known.args.bytes.now known.args.at 32 _ (omega only known.requires) (known.marks.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load.ensures.value) one.0)
+        (group_missed (generics.P-Needle.hits known.args.needle) known.args.bytes.now (known.args.at + 32) 32 _ (omega only known.requires) (known.marks-2.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load-2.ensures.value) one.1)
+        (group_missed (generics.P-Needle.hits known.args.needle) known.args.bytes.now (known.args.at + 64) 32 _ (omega only known.requires) (known.marks-3.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load-3.ensures.value) two.0)
+        (group_missed (generics.P-Needle.hits known.args.needle) known.args.bytes.now (known.args.at + 96) 32 _ (omega only known.requires) (known.marks-4.ensures.value ∙ ap (map (generics.P-Needle.hits known.args.needle)) known.load-4.ensures.value) two.1) i less
+
+pub memmem-first_in-returns-then-marks-eq0 {𝓁} : memmem-first_in-returns-then-marks-eq0-goal {𝓁}
+memmem-first_in-returns-then-marks-eq0 known =
+    none_marked (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.candidates-marks.result known.if-marks-eq0.is known.candidates-marks.ensures.value
+
+pub memmem-last_in-returns-then-marks-eq0 {𝓁} : memmem-last_in-returns-then-marks-eq0-goal {𝓁}
+memmem-last_in-returns-then-marks-eq0 known =
+    none_marked (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.candidates-marks.result known.if-marks-eq0.is known.candidates-marks.ensures.value
+
+pub memmem-candidates-returns {𝓁} : memmem-candidates-returns-goal {𝓁}
+memmem-candidates-returns known =
+    (
+    known.to_bitmask.ensures.fits,
+    λ k less here.
+      ap (λ it. test_bit it k) known.to_bitmask.ensures.bits
+      ∙ candidate known.args.needle.now known.args.haystack.now known.args.at known.args.i known.args.j known.element-needle.value
+        known.element-needle-2.value _ _ _ known.requires.0 known.requires.1 known.requires.2
+        known.element-needle.is known.element-needle-2.is
+        (compared known.element-needle.value 32 known.load.result known.splat.result _ known.simd_eq-one.ensures.value
+            known.splat.ensures.value known.load.range-length
+          ∙ ap (map (λ it. eqb it known.element-needle.value)) known.load.ensures.value)
+        (compared known.element-needle-2.value 32 known.load-2.result known.splat-2.result _ known.simd_eq-two.ensures.value
+            known.splat-2.ensures.value known.load-2.range-length
+          ∙ ap (map (λ it. eqb it known.element-needle-2.value)) known.load-2.ensures.value)
+        known.bitand.ensures.value k less here,
+  )
+
+pub memmem-first_marked-is_at-requires {𝓁} : memmem-first_marked-is_at-requires-goal {𝓁}
+memmem-first_marked-is_at-requires known =
+    omega only (known.requires.fits, lowest_inside (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.place.result known.loop-left.invariant (
+        ap (λ it. known.loop-left.left % 2 ^ it) known.place.is ∙ known.trailing_zeros.ensures.value.zeros,
+        ap (λ it. known.loop-left.left / 2 ^ it % 2) known.place.is ∙ (known.trailing_zeros.ensures.value.below_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)).1,
+      ))
+
+pub memmem-first_marked-returns-then-is_at {𝓁} : memmem-first_marked-returns-then-is_at-goal {𝓁}
+memmem-first_marked-returns-then-is_at known =
+    (
+    lowest_inside (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.place.result known.loop-left.invariant (
+        ap (λ it. known.loop-left.left % 2 ^ it) known.place.is ∙ known.trailing_zeros.ensures.value.zeros,
+        ap (λ it. known.loop-left.left / 2 ^ it % 2) known.place.is ∙ (known.trailing_zeros.ensures.value.below_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)).1,
+      ),
+    sym known.is_at.ensures.value ∙ known.if-is_at.is,
+    before_lowest (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.place.result known.loop-left.invariant (
+        ap (λ it. known.loop-left.left % 2 ^ it) known.place.is ∙ known.trailing_zeros.ensures.value.zeros,
+        ap (λ it. known.loop-left.left / 2 ^ it % 2) known.place.is ∙ (known.trailing_zeros.ensures.value.below_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)).1,
+      ),
+  )
+
+pub memmem-first_marked-loop-left-preserved {𝓁} : memmem-first_marked-loop-left-preserved-goal {𝓁}
+memmem-first_marked-loop-left-preserved known =
+    subst (Covers (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k))) (sym known.left.is)
+      (without_lowest (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.place.result known.loop-left.invariant (
+        ap (λ it. known.loop-left.left % 2 ^ it) known.place.is ∙ known.trailing_zeros.ensures.value.zeros,
+        ap (λ it. known.loop-left.left / 2 ^ it % 2) known.place.is ∙ (known.trailing_zeros.ensures.value.below_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)).1,
+      ) (sym known.is_at.ensures.value ∙ known.if-is_at.is))
+
+pub memmem-first_marked-returns {𝓁} : memmem-first_marked-returns-goal {𝓁}
+memmem-first_marked-returns known =
+    none_marked (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.loop-left-test.is known.loop-left.invariant
+
+pub memmem-last_marked-returns {𝓁} : memmem-last_marked-returns-goal {𝓁}
+memmem-last_marked-returns known =
+    none_marked (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.loop-left-test.is known.loop-left.invariant
+
+pub memmem-last_marked-is_at-requires {𝓁} : memmem-last_marked-is_at-requires-goal {𝓁}
+memmem-last_marked-is_at-requires known =
+    omega only (known.requires.fits, (let is_log : known.place.result ≡ log2 known.loop-left.left = omega only (known.place.is, known.leading_zeros.ensures.value.above_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)) in is_log), highest_inside (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.loop-left.invariant (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are))
+
+pub memmem-last_marked-returns-then-is_at {𝓁} : memmem-last_marked-returns-then-is_at-goal {𝓁}
+memmem-last_marked-returns-then-is_at known =
+    subst (λ it. IsLast (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) 32 (some it)) (sym (let is_log : known.place.result ≡ log2 known.loop-left.left = omega only (known.place.is, known.leading_zeros.ensures.value.above_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)) in is_log)) (
+    highest_inside (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.loop-left.invariant (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are),
+    ap (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) (sym (let is_log : known.place.result ≡ log2 known.loop-left.left = omega only (known.place.is, known.leading_zeros.ensures.value.above_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)) in is_log)) ∙ sym known.is_at.ensures.value ∙ known.if-is_at.is,
+    after_highest (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.loop-left.invariant,
+  )
+
+pub memmem-last_marked-nonzero_rem-left {𝓁} : memmem-last_marked-nonzero_rem-left-goal {𝓁}
+memmem-last_marked-nonzero_rem-left known =
+    subst (λ it. 0 < it) (sym (one_shifted known.place.result 64 (omega only ((let is_log : known.place.result ≡ log2 known.loop-left.left = omega only (known.place.is, known.leading_zeros.ensures.value.above_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)) in is_log), highest_inside (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.loop-left.invariant (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are))) ∙ ap (λ it. 2 ^ it) (let is_log : known.place.result ≡ log2 known.loop-left.left = omega only (known.place.is, known.leading_zeros.ensures.value.above_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)) in is_log))) (two-pow-pos (log2 known.loop-left.left))
+
+pub memmem-last_marked-loop-left-preserved {𝓁} : memmem-last_marked-loop-left-preserved-goal {𝓁}
+memmem-last_marked-loop-left-preserved known =
+    subst (Covers (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k))) (sym (known.left.is ∙ ap (λ it. known.loop-left.left % it) (one_shifted known.place.result 64 (omega only ((let is_log : known.place.result ≡ log2 known.loop-left.left = omega only (known.place.is, known.leading_zeros.ensures.value.above_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)) in is_log), highest_inside (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.loop-left.invariant (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are))) ∙ ap (λ it. 2 ^ it) (let is_log : known.place.result ≡ log2 known.loop-left.left = omega only (known.place.is, known.leading_zeros.ensures.value.above_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)) in is_log))))
+      (without_highest (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.loop-left.invariant (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are) (ap (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) (sym (let is_log : known.place.result ≡ log2 known.loop-left.left = omega only (known.place.is, known.leading_zeros.ensures.value.above_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)) in is_log)) ∙ (sym known.is_at.ensures.value ∙ known.if-is_at.is)))
+
+pub memmem-last_marked-loop-left-smaller {𝓁} : memmem-last_marked-loop-left-smaller-goal {𝓁}
+memmem-last_marked-loop-left-smaller known =
+    subst (λ it. it < known.loop-left.left) (sym (known.left.is ∙ ap (λ it. known.loop-left.left % it) (one_shifted known.place.result 64 (omega only ((let is_log : known.place.result ≡ log2 known.loop-left.left = omega only (known.place.is, known.leading_zeros.ensures.value.above_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)) in is_log), highest_inside (λ k. (is_at known.args.needle.now known.args.haystack.now) (known.args.at + k)) known.loop-left.left known.loop-left.invariant (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are))) ∙ ap (λ it. 2 ^ it) (let is_log : known.place.result ≡ log2 known.loop-left.left = omega only (known.place.is, known.leading_zeros.ensures.value.above_one (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are)) in is_log)))) (fewer_highest known.loop-left.left (let some_are : 0 < known.loop-left.left = omega only known.loop-left-test.is in some_are))
+
+pub memmem-is_at-returns {𝓁} : memmem-is_at-returns-goal {𝓁}
+memmem-is_at-returns known =
+    let part : known.index.result.now ≡ drop known.args.at (take (known.args.at + known.len.result) known.args.haystack.now) = known.index.ensures.value in
+    let count : known.args.at + known.len.result - known.args.at ≡ (length known.args.needle.now) = omega only known.len.ensures.value in
+    let same : known.index.result.now ≡ take (length known.args.needle.now) (drop known.args.at known.args.haystack.now) =
+          part ∙ drop-take known.args.at (known.args.at + known.len.result) known.args.haystack.now
+          ∙ ap (λ it. take it (drop known.args.at known.args.haystack.now)) count in
+    known.eq.ensures.value
+    ∙ ap (λ it. list_eq (u8_eq {𝓁}) it known.args.needle.now) same
+    ∙ same_text (u8_eq {𝓁}) known.args.needle.now (drop known.args.at known.args.haystack.now) (λ a b. grind_qf)
+
+pub memmem-find-returns-then-len-eq1 {𝓁} : memmem-find-returns-then-len-eq1-goal {𝓁}
+memmem-find-returns-then-len-eq1 known =
+    known.memchr.ensures.value
+    ∙ sym (find-single known.element-needle.value known.args.haystack.now)
+    ∙ ap (λ it. find it known.args.haystack.now)
+      (sym (single known.args.needle.now known.element-needle.value (sym known.len-2.ensures.value ∙ known.if-len-eq1.is) known.element-needle.is))
+
+pub memmem-find-returns-then-len-len {𝓁} : memmem-find-returns-then-len-len-goal {𝓁}
+memmem-find-returns-then-len-len known =
+    is_find known.args.needle.now known.args.haystack.now none
+      (nowhere (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) (too_late known.args.needle.now known.args.haystack.now 0 (omega only (known.if-len-len.is, known.len-3.ensures.value, known.len-4.ensures.value))))
+
+pub memmem-rfind-returns-then-len-eq1 {𝓁} : memmem-rfind-returns-then-len-eq1-goal {𝓁}
+memmem-rfind-returns-then-len-eq1 known =
+    known.memrchr.ensures.value
+    ∙ sym (rfind-single known.element-needle.value known.args.haystack.now)
+    ∙ ap (λ it. rfind it known.args.haystack.now)
+      (sym (single known.args.needle.now known.element-needle.value (sym known.len-2.ensures.value ∙ known.if-len-eq1.is) known.element-needle.is))
+
+pub memmem-rfind-returns-then-len-len {𝓁} : memmem-rfind-returns-then-len-len-goal {𝓁}
+memmem-rfind-returns-then-len-len known =
+    is_rfind known.args.needle.now known.args.haystack.now none
+      (nowhere (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) (too_late known.args.needle.now known.args.haystack.now 0 (omega only (known.if-len-len.is, known.len-3.ensures.value, known.len-4.ensures.value))))
+
+pub memmem-rfind-returns-then-len-eq0 {𝓁} : memmem-rfind-returns-then-len-eq0-goal {𝓁}
+memmem-rfind-returns-then-len-eq0 known =
+    ap some known.len-then-len-eq0.ensures.value
+    ∙ sym (rfind-empty known.args.haystack.now)
+    ∙ ap (λ it. rfind it known.args.haystack.now) (sym (empty known.args.needle.now (sym known.len.ensures.value ∙ known.if-len-eq0.is)))
+
+pub memmem-find-returns-in-Some {𝓁} : memmem-find-returns-in-Some-goal {𝓁}
+memmem-find-returns-in-Some known =
+    is_find known.args.needle.now known.args.haystack.now _
+      (hit_first (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) known.first_in.result known.groups.at known.groups.at 32 known.in-Some.field-0 (omega only)
+        (omega only (known.end.is, known.len-3.ensures.value, known.len-4.ensures.value, known.len-5.ensures.value, known.len-6.ensures.value, known.if-len-len.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value, known.groups-test.is)) known.groups.invariant.1 known.first_in.ensures.value known.in-Some.is)
+
+pub memmem-find-groups-preserved {𝓁} : memmem-find-groups-preserved-goal {𝓁}
+memmem-find-groups-preserved known =
+    (
+    omega only (known.at.is, known.groups-test.is, known.groups.invariant.0),
+    subst (NoneIn (is_at known.args.needle.now known.args.haystack.now) 0) (sym known.at.is)
+      (miss_first (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) known.first_in.result known.groups.at known.groups.at 32 (omega only)
+        known.groups.invariant.1 known.first_in.ensures.value known.in-None.is),
+  )
+
+pub memmem-find-returns-in_err-first_in {𝓁} : memmem-find-returns-in_err-first_in-goal {𝓁}
+memmem-find-returns-in_err-first_in known =
+    is_find known.args.needle.now known.args.haystack.now none
+      (nowhere (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now))
+        (join (is_at known.args.needle.now known.args.haystack.now) 0 (known.end.result - 31 + 32) (known.end.result + 1) (suc (length known.args.haystack.now)) (omega only known.if-end-ge31.is)
+          (miss_first (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) known.first_in-then-end-ge31.result (known.end.result - 31) known.groups.at 32
+            (omega only known.groups-test.is) known.groups.invariant.1 known.first_in-then-end-ge31.ensures.value
+            known.in_err-first_in.is)
+          (too_late known.args.needle.now known.args.haystack.now (known.end.result + 1) (omega only (known.end.is, known.len-3.ensures.value, known.len-4.ensures.value, known.len-5.ensures.value, known.len-6.ensures.value, known.if-len-len.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value)))))
+
+pub memmem-find-returns-then-end-ge31 {𝓁} : memmem-find-returns-then-end-ge31-goal {𝓁}
+memmem-find-returns-then-end-ge31 known =
+    is_find known.args.needle.now known.args.haystack.now _
+      (hit_first (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) known.first_in-then-end-ge31.result (known.end.result - 31) known.groups.at 32 known.in_ok-first_in.field-0
+        (omega only known.groups-test.is) (omega only (known.end.is, known.len-3.ensures.value, known.len-4.ensures.value, known.len-5.ensures.value, known.len-6.ensures.value, known.if-len-len.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value, known.if-end-ge31.is)) known.groups.invariant.1
+        known.first_in-then-end-ge31.ensures.value known.in_ok-first_in.is)
+
+pub memmem-find-returns-then-is_at {𝓁} : memmem-find-returns-then-is_at-goal {𝓁}
+memmem-find-returns-then-is_at known =
+    is_find known.args.needle.now known.args.haystack.now _
+      (one_first (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) known.places.at (omega only (known.end.is, known.len-3.ensures.value, known.len-4.ensures.value, known.len-5.ensures.value, known.len-6.ensures.value, known.if-len-len.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value, known.places-test.is)) known.places.invariant.1 (sym known.is_at.ensures.value ∙ known.if-is_at.is))
+
+pub memmem-find-places-preserved {𝓁} : memmem-find-places-preserved-goal {𝓁}
+memmem-find-places-preserved known =
+    (
+    omega only (known.at.is, known.places-test.is),
+    subst (NoneIn (is_at known.args.needle.now known.args.haystack.now) 0) (sym known.at.is)
+      (one_more (is_at known.args.needle.now known.args.haystack.now) known.places.at known.places.invariant.1
+        (elim known.not-then-haystack-needle.branch [
+        | inl way ↦
+            not_there known.args.needle.now known.args.haystack.now known.places.at known.rare_pair-i.result.0 known.element-haystack.value known.element-needle.value
+              known.rare_pair-i.ensures.value.0 (omega only (known.end.is, known.len-3.ensures.value, known.len-4.ensures.value, known.len-5.ensures.value, known.len-6.ensures.value, known.if-len-len.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value, known.places-test.is))
+              known.element-haystack.is known.element-needle.is way.if-haystack-needle.is
+        | inr way ↦ sym way.is_at.ensures.value ∙ way.if-is_at.is
+      ])),
+  )
+
+pub memmem-find-returns {𝓁} : memmem-find-returns-goal {𝓁}
+memmem-find-returns known =
+    is_find known.args.needle.now known.args.haystack.now none
+      (nowhere (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now))
+        (join (is_at known.args.needle.now known.args.haystack.now) 0 known.places.at (known.end.result + 1) (suc (length known.args.haystack.now)) (omega only known.places-test.is) known.places.invariant.1
+          (too_late known.args.needle.now known.args.haystack.now (known.end.result + 1) (omega only (known.end.is, known.len-3.ensures.value, known.len-4.ensures.value, known.len-5.ensures.value, known.len-6.ensures.value, known.if-len-len.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value)))))
+
+pub memmem-rfind-groups-init {𝓁} : memmem-rfind-groups-init-goal {𝓁}
+memmem-rfind-groups-init known =
+    ((omega only (known.end.is, known.len-3.ensures.value, known.len-4.ensures.value, known.len-5.ensures.value, known.len-6.ensures.value, known.if-len-len.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value)), (too_late known.args.needle.now known.args.haystack.now known.end.result (omega only (known.end.is, known.len-3.ensures.value, known.len-4.ensures.value, known.len-5.ensures.value, known.len-6.ensures.value, known.if-len-len.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value))))
+
+pub memmem-rfind-places-init {𝓁} : memmem-rfind-places-init-goal {𝓁}
+memmem-rfind-places-init known =
+    ((omega only (known.end.is, known.len-3.ensures.value, known.len-4.ensures.value, known.len-5.ensures.value, known.len-6.ensures.value, known.if-len-len.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value)), (too_late known.args.needle.now known.args.haystack.now known.end.result (omega only (known.end.is, known.len-3.ensures.value, known.len-4.ensures.value, known.len-5.ensures.value, known.len-6.ensures.value, known.if-len-len.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value))))
+
+pub memmem-rfind-returns-in-Some {𝓁} : memmem-rfind-returns-in-Some-goal {𝓁}
+memmem-rfind-returns-in-Some known =
+    is_rfind known.args.needle.now known.args.haystack.now _
+      (hit_last (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) known.last_in.result (known.groups.end - 32) known.groups.end 32 known.in-Some.field-0 (omega only)
+        (omega only (known.groups.invariant.0, known.groups-test.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value)) known.groups.invariant.1
+        known.last_in.ensures.value known.in-Some.is)
+
+pub memmem-rfind-groups-preserved {𝓁} : memmem-rfind-groups-preserved-goal {𝓁}
+memmem-rfind-groups-preserved known =
+    (
+    omega only (known.end-2.is, known.groups.invariant.0),
+    subst (λ it. NoneIn (is_at known.args.needle.now known.args.haystack.now) it (suc (length known.args.haystack.now))) (sym known.end-2.is)
+      (miss_last (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) known.last_in.result (known.groups.end - 32) known.groups.end 32 (omega only)
+        known.groups.invariant.1 known.last_in.ensures.value known.in-None.is),
+  )
+
+pub memmem-rfind-returns-then-end-ge32 {𝓁} : memmem-rfind-returns-then-end-ge32-goal {𝓁}
+memmem-rfind-returns-then-end-ge32 known =
+    is_rfind known.args.needle.now known.args.haystack.now _
+      (at_start (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) known.groups.end 32 known.last_in-then-end-ge32.result (omega only known.groups-test.is)
+        (omega only (known.end.is, known.len-3.ensures.value, known.len-4.ensures.value, known.len-5.ensures.value, known.len-6.ensures.value, known.if-len-len.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value, known.if-end-ge32.is)) known.groups.invariant.1 known.last_in-then-end-ge32.ensures.value)
+
+pub memmem-rfind-returns-then-is_at {𝓁} : memmem-rfind-returns-then-is_at-goal {𝓁}
+memmem-rfind-returns-then-is_at known =
+    is_rfind known.args.needle.now known.args.haystack.now _
+      (one_last (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) (known.places.end - 1) (omega only (known.places.invariant.0, known.places-test.is, known.if-len-eq0.is, known.if-len-eq1.is, known.len.ensures.value, known.len-2.ensures.value))
+        (fewer (is_at known.args.needle.now known.args.haystack.now) known.places.end (suc (known.places.end - 1)) (suc (length known.args.haystack.now)) (suc (length known.args.haystack.now)) (omega only) (omega only) known.places.invariant.1) (sym known.is_at.ensures.value ∙ known.if-is_at.is))
+
+pub memmem-rfind-places-preserved {𝓁} : memmem-rfind-places-preserved-goal {𝓁}
+memmem-rfind-places-preserved known =
+    (
+    omega only (known.end-2.is, known.places.invariant.0),
+    subst (λ it. NoneIn (is_at known.args.needle.now known.args.haystack.now) it (suc (length known.args.haystack.now))) (sym known.end-2.is)
+      (one_less_place (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) known.places.end known.places-test.is known.places.invariant.1
+        (elim known.not-then-haystack-needle.branch [
+        | inl way ↦
+            not_there known.args.needle.now known.args.haystack.now (known.places.end - 1) known.rare_pair-i.result.0 known.element-haystack.value known.element-needle.value
+              known.rare_pair-i.ensures.value.0 (omega only (known.places.invariant.0, known.places-test.is))
+              known.element-haystack.is known.element-needle.is way.if-haystack-needle.is
+        | inr way ↦ sym way.is_at.ensures.value ∙ way.if-is_at.is
+      ])),
+  )
+
+pub memmem-rfind-returns {𝓁} : memmem-rfind-returns-goal {𝓁}
+memmem-rfind-returns known =
+    is_rfind known.args.needle.now known.args.haystack.now none
+      (nowhere (is_at known.args.needle.now known.args.haystack.now) (suc (length known.args.haystack.now)) (fewer (is_at known.args.needle.now known.args.haystack.now) known.places.end 0 (suc (length known.args.haystack.now)) (suc (length known.args.haystack.now)) (omega only known.places-test.is) (omega only) known.places.invariant.1))

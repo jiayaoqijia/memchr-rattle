@@ -1,0 +1,253 @@
+-- From a mask of 32 lanes, or fewer, to the places of the bytes that it was made from.
+
+from Prim.Native.Nat use log2, suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Numbers.Simd use
+    earlier_are_unset, first_is_set, get_or-zip_with, leading_unset-lt, none_set, test_bit-bitmask
+from Rattle.core.specs.Numbers.Simd use any, bitmask, leading_unset
+from Rattle.core.specs.Traits.Cmp use list_eq
+from Rattle.memchr.crate.proofs.Finds use same_byte
+from Rattle.memchr.crate.proofs.Marked use above_all, highest_is_set
+from Rattle.memchr.crate.proofs.Places use missed
+from Rattle.memchr.crate.proofs.Turns use element
+from Rattle.memchr.specs.Internal use IsFirst, IsLast, NoneIn, is_at, is_hit
+from Rattle.memchr.specs.Search use starts_with
+from native.Bits use lt-log2_self, test_bit, two-pow-le-two-pow, zero-test_bit
+from native.Bool use eqb
+from native.List use
+    drop, get_elem?, get_or, get_or-drop, get_or-eq_default, get_or-map_of_lt, get_or-take, length,
+    length-drop, length-map, length-take_of_le, length-zip_with, replicate, take
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, zip_with, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ---- The lanes of a comparison
+
+-- A lane is set where its byte is one that is looked for.
+pub equal_to : (a : ℕ) (group : List ℕ)
+    → zip_with eqb group (replicate (length group) a) ≡ map (λ x. eqb x a) group
+unfolding replicate zip_with
+equal_to a [] = refl
+equal_to a (x ∷ group) = ap (λ it. eqb x a ∷ it) (equal_to a group)
+
+pub either_of : (f g : ℕ → Bool) (group : List ℕ)
+    → zip_with (λ x y. x || y) (map f group) (map g group) ≡ map (λ x. f x || g x) group
+unfolding zip_with
+either_of f g [] = refl
+either_of f g (x ∷ group) = ap (λ it. (f x || g x) ∷ it) (either_of f g group)
+
+-- ---- The bytes of a group
+
+pub group_length : (bytes : List ℕ) (at count : ℕ)
+    → at + count ≤ length bytes → length (take count (drop at bytes)) ≡ count
+group_length bytes at count fits =
+    length-take_of_le count (drop at bytes) (omega only (length-drop at bytes, fits))
+
+pub lane_is : (hit : ℕ → Bool) (bytes : List ℕ) (at count i : ℕ)
+    → at + count ≤ length bytes
+    → i < count
+    → get_or (map hit (take count (drop at bytes))) i false ≡ is_hit hit bytes (at + i)
+lane_is hit bytes at count i fits below =
+    get_or-map_of_lt (take count (drop at bytes)) 0 false i hit
+      (omega only (group_length bytes at count fits, below))
+    ∙ ap hit (get_or-take count (drop at bytes) i 0 below ∙ get_or-drop at bytes i 0)
+
+-- ---- The first lane that is set, and the last
+
+pub first_lane : (mask : List Bool)
+    → IsFirst (λ i. get_or mask i false) (length mask) (cond (any mask) (some (leading_unset mask)) none)
+first_lane mask = go (any mask) refl
+  where
+    go : (b : Bool) → any mask ≡ b
+        → IsFirst (λ i. get_or mask i false) (length mask) (cond b (some (leading_unset mask)) none)
+    go true some_are = (
+        leading_unset-lt mask some_are,
+        first_is_set mask some_are,
+        λ i less. earlier_are_unset mask i less,
+      )
+    go false none_is = λ i _. none_set mask i none_is
+
+pub last_lane : (mask : List Bool) → 0 < bitmask mask
+    → IsLast (λ i. get_or mask i false) (length mask) (some (log2 (bitmask mask)))
+last_lane mask some_are = (inside, highest, later)
+  where
+    set : test_bit (bitmask mask) (log2 (bitmask mask)) ≡ true
+    set = highest_is_set (bitmask mask) some_are
+    highest : get_or mask (log2 (bitmask mask)) false ≡ true
+    highest = sym (test_bit-bitmask mask (log2 (bitmask mask))) ∙ set
+    inside : log2 (bitmask mask) < length mask
+    inside =
+        let order : (log2 (bitmask mask) < length mask) ⊎ (length mask ≤ log2 (bitmask mask)) = omega only in
+        elim order [
+          | inl less ↦ less
+          | inr more ↦ absurd (cc only (highest, get_or-eq_default mask false more))
+        ]
+    later : (i : ℕ) → log2 (bitmask mask) < i → i < length mask → get_or mask i false ≡ false
+    later i more _ =
+        sym (test_bit-bitmask mask i)
+        ∙ above_all (bitmask mask) i
+          (omega only (lt-log2_self (bitmask mask),
+            two-pow-le-two-pow (suc (log2 (bitmask mask))) i more))
+
+pub no_lane : (mask : List Bool) → bitmask mask ≡ 0
+    → IsLast (λ i. get_or mask i false) (length mask) none
+no_lane mask none_is i _ =
+    sym (test_bit-bitmask mask i) ∙ ap (λ it. test_bit it i) none_is ∙ zero-test_bit i
+
+-- ---- From lanes to bytes
+
+pub first_same : (is is' : ℕ → Bool) (count : ℕ) (result : Option ℕ)
+    → ((i : ℕ) → i < count → is i ≡ is' i) → IsFirst is count result → IsFirst is' count result
+first_same is is' count none same no_is = λ i less. sym (same i less) ∙ no_is i less
+first_same is is' count (some place) same (below, here, before) = (
+    below,
+    sym (same place below) ∙ here,
+    λ i less. sym (same i (omega only (less, below))) ∙ before i less,
+  )
+
+pub last_same : (is is' : ℕ → Bool) (count : ℕ) (result : Option ℕ)
+    → ((i : ℕ) → i < count → is i ≡ is' i) → IsLast is count result → IsLast is' count result
+last_same is is' count none same no_is = λ i less. sym (same i less) ∙ no_is i less
+last_same is is' count (some place) same (below, here, after) = (
+    below,
+    sym (same place below) ∙ here,
+    λ i more less. sym (same i less) ∙ after i more less,
+  )
+
+-- ---- What the functions do with a group
+
+-- A comparison with one byte everywhere.
+pub compared : (a count : ℕ) (group all : List ℕ) (mask : List Bool)
+    → mask ≡ zip_with eqb group all
+    → all ≡ replicate count a
+    → length group ≡ count
+    → mask ≡ map (λ x. eqb x a) group
+compared a count group all mask mask_is all_is length_is =
+    mask_is
+    ∙ ap (zip_with eqb group) (all_is ∙ ap (λ n. replicate n a) (sym length_is))
+    ∙ equal_to a group
+
+mod _ (hit : ℕ → Bool) (bytes : List ℕ) (at count : ℕ) (mask : List Bool)
+    (inside : at + count ≤ length bytes) (mask_is : mask ≡ map hit (take count (drop at bytes))) where
+  lanes : length mask ≡ count
+  lanes =
+      ap length mask_is
+      ∙ length-map (take count (drop at bytes)) hit
+      ∙ group_length bytes at count inside
+
+  lane : (i : ℕ) → i < count → get_or mask i false ≡ is_hit hit bytes (at + i)
+  lane i less = ap (λ it. get_or it i false) mask_is ∙ lane_is hit bytes at count i inside less
+
+  pub group_first : (result : Option ℕ)
+      → result ≡ cond (any mask) (some (leading_unset mask)) none
+      → IsFirst (λ i. is_hit hit bytes (at + i)) count result
+  group_first result result_is =
+      first_same (λ i. get_or mask i false) (λ i. is_hit hit bytes (at + i)) count result lane
+        (subst (IsFirst (λ i. get_or mask i false) count) (sym result_is)
+          (subst
+            (λ n. IsFirst (λ i. get_or mask i false) n (cond (any mask) (some (leading_unset mask)) none))
+            lanes (first_lane mask)))
+
+  pub group_none : (bits : ℕ) → bits ≡ bitmask mask → bits ≡ 0
+      → IsLast (λ i. is_hit hit bytes (at + i)) count none
+  group_none bits bits_is none_is =
+      last_same (λ i. get_or mask i false) (λ i. is_hit hit bytes (at + i)) count none lane
+        (subst (λ n. IsLast (λ i. get_or mask i false) n none) lanes
+          (no_lane mask (sym bits_is ∙ none_is)))
+
+  pub group_last : (bits place : ℕ) → bits ≡ bitmask mask → 0 < bits → place ≡ log2 bits
+      → IsLast (λ i. is_hit hit bytes (at + i)) count (some place)
+  group_last bits place bits_is some_are place_is =
+      last_same (λ i. get_or mask i false) (λ i. is_hit hit bytes (at + i)) count (some place) lane
+        (subst (λ it. IsLast (λ i. get_or mask i false) count (some it))
+          (ap log2 (sym bits_is) ∙ sym place_is)
+          (subst (λ n. IsLast (λ i. get_or mask i false) n (some (log2 (bitmask mask)))) lanes
+            (last_lane mask (subst (λ it. 0 < it) bits_is some_are))))
+
+  pub group_missed : any mask ≡ false → NoneIn (is_hit hit bytes) at (at + count)
+  group_missed none_is =
+      missed (is_hit hit bytes) at count λ i less. sym (lane i less) ∙ none_set mask i none_is
+
+  pub group_bit : (i : ℕ) → i < count → is_hit hit bytes (at + i) ≡ true → get_or mask i false ≡ true
+  group_bit i less here = lane i less ∙ here
+
+-- Four masks with none set, when a mask of them all has none.
+pub any_either : (a b : List Bool)
+    → length a ≡ length b
+    → any (zip_with (λ x y. x || y) a b) ≡ false
+    → (any a ≡ false) × (any b ≡ false)
+unfolding zip_with
+any_either [] [] _ _ = (refl, refl)
+any_either [] (_ ∷ _) same _ = absurd (omega only same)
+any_either (_ ∷ _) [] same _ = absurd (omega only same)
+any_either (true ∷ _) (_ ∷ _) _ clash = absurd (cc only clash)
+any_either (false ∷ _) (true ∷ _) _ clash = absurd (cc only clash)
+any_either (false ∷ a) (false ∷ b) same none_is = any_either a b (omega only same) none_is
+
+pub length-either : (a b : List Bool) (count : ℕ)
+    → length a ≡ count → length b ≡ count → length (zip_with (λ x y. x || y) a b) ≡ count
+length-either a b count is_a is_b =
+    let both = length-zip_with (λ x y. x || y) a b in omega only (both, is_a, is_b)
+
+pub mask_length : (hit : ℕ → Bool) (bytes : List ℕ) (at count : ℕ) (mask : List Bool)
+    → at + count ≤ length bytes
+    → mask ≡ map hit (take count (drop at bytes))
+    → length mask ≡ count
+mask_length hit bytes at count mask inside mask_is = lanes hit bytes at count mask inside mask_is
+
+-- ---- The places where a needle may be: both of its bytes are where they belong.
+
+pub candidate : (needle text : List ℕ) (at i j x y : ℕ) (one two mask : List Bool)
+    → at + 31 + length needle ≤ length text
+    → i < length needle
+    → j < length needle
+    → get_elem? needle i ≡ some x
+    → get_elem? needle j ≡ some y
+    → one ≡ map (λ it. eqb it x) (take 32 (drop (at + i) text))
+    → two ≡ map (λ it. eqb it y) (take 32 (drop (at + j) text))
+    → mask ≡ zip_with (λ x y. x && y) one two
+    → (k : ℕ) → k < 32 → is_at needle text (at + k) ≡ true → test_bit (bitmask mask) k ≡ true
+candidate needle text at i j x y one two mask inside i_in j_in x_is y_is one_is two_is mask_is k less here =
+    test_bit-bitmask mask k
+    ∙ ap (λ it. get_or it k false) mask_is
+    ∙ get_or-zip_with (λ x y. x && y) one two k false false false in_one in_two
+    ∙ ap (λ it. it && get_or two k false) (set i x one i_in x_is one_is)
+    ∙ set j y two j_in y_is two_is
+  where
+    fits_at : (i : ℕ) → i < length needle → at + i + 32 ≤ length text
+    fits_at i i_in = omega only (inside, i_in)
+    in_one : k < length one
+    in_one = omega only (less, mask_length (λ it. eqb it x) text (at + i) 32 one (fits_at i i_in) one_is)
+    in_two : k < length two
+    in_two = omega only (less, mask_length (λ it. eqb it y) text (at + j) 32 two (fits_at j j_in) two_is)
+    set : (i x : ℕ) (lanes_of : List Bool)
+        → i < length needle
+        → get_elem? needle i ≡ some x
+        → lanes_of ≡ map (λ it. eqb it x) (take 32 (drop (at + i) text))
+        → get_or lanes_of k false ≡ true
+    set i x lanes_of i_in x_is lanes_is =
+        group_bit (λ it. eqb it x) text (at + i) 32 lanes_of (fits_at i i_in) lanes_is k less
+          (ap (λ it. eqb it x) byte ∙ equal x)
+      where
+        equal : (n : ℕ) → eqb n n ≡ true
+        equal n = grind_qf
+        moved : at + i + k ≡ at + k + i
+        moved = omega only
+        byte : get_or text (at + i + k) 0 ≡ x
+        byte =
+            ap (λ it. get_or text it 0) moved
+            ∙ sym (get_or-drop (at + k) text i 0)
+            ∙ same_byte needle (drop (at + k) text) i here i_in
+            ∙ element needle i x i_in x_is
+
+-- ---- Comparing the needle
+
+pub same_text : (eq : ℕ → ℕ → Bool) (needle text : List ℕ)
+    → ((a b : ℕ) → eq b a ≡ eqb a b)
+    → list_eq eq (take (length needle) text) needle ≡ starts_with needle text
+same_text eq [] text same = refl
+same_text eq (x ∷ needle) [] same = refl
+same_text eq (x ∷ needle) (y ∷ text) same =
+    ap (λ it. it && list_eq eq (take (length needle) text) needle) (same x y)
+    ∙ ap (λ it. eqb x y && it) (same_text eq needle text same)

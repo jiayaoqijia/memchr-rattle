@@ -1,0 +1,60 @@
+//! Searches for bytes and substrings, proved to find the first or the last place there is.
+//!
+//! The functions are those of the Rust crate `memchr`. Nothing here panics, reads outside a slice or
+//! overflows, and everything ends.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod scan;
+pub mod memmem;
+
+use scan::{Any, Either, One};
+
+/// The first place in `haystack` that has the byte.
+#[inline]
+pub fn memchr(needle: u8, haystack: &[u8]) -> Option<usize>
+    ensures { result ≡ specs.first (specs.is needle) haystack.now }
+{
+    scan::first(One { a: needle }, haystack)
+}
+
+/// The first place that has either byte.
+#[inline]
+pub fn memchr2(needle1: u8, needle2: u8, haystack: &[u8]) -> Option<usize>
+    ensures { result ≡ specs.first (specs.is_either needle1 needle2) haystack.now }
+{
+    scan::first(Either { a: needle1, b: needle2 }, haystack)
+}
+
+/// The first place that has any of the three bytes.
+#[inline]
+pub fn memchr3(needle1: u8, needle2: u8, needle3: u8, haystack: &[u8]) -> Option<usize>
+    ensures { result ≡ specs.first (specs.is_any needle1 needle2 needle3) haystack.now }
+{
+    scan::first(Any { a: needle1, b: needle2, c: needle3 }, haystack)
+}
+
+/// The last place in `haystack` that has the byte.
+#[inline]
+pub fn memrchr(needle: u8, haystack: &[u8]) -> Option<usize>
+    ensures { result ≡ specs.last (specs.is needle) haystack.now }
+{
+    scan::last(One { a: needle }, haystack)
+}
+
+/// The last place that has either byte.
+#[inline]
+pub fn memrchr2(needle1: u8, needle2: u8, haystack: &[u8]) -> Option<usize>
+    ensures { result ≡ specs.last (specs.is_either needle1 needle2) haystack.now }
+{
+    scan::last(Either { a: needle1, b: needle2 }, haystack)
+}
+
+/// The last place that has any of the three bytes.
+#[inline]
+pub fn memrchr3(needle1: u8, needle2: u8, needle3: u8, haystack: &[u8]) -> Option<usize>
+    ensures { result ≡ specs.last (specs.is_any needle1 needle2 needle3) haystack.now }
+{
+    scan::last(Any { a: needle1, b: needle2, c: needle3 }, haystack)
+}

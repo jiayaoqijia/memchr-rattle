@@ -1,0 +1,94 @@
+-- What each loop keeps, and why it ends.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.memchr.crate.given use
+    memmem-find-given, memmem-first_marked-given, memmem-last_marked-given, memmem-rare_pair-given,
+    memmem-rfind-given, scan-first-given, scan-first_short-given, scan-last-given, scan-last_short-given
+from Rattle.memchr.specs.Internal use Covers, NoneIn, is_at, is_hit
+from native.List use length
+
+-- ---- Bytes: nothing was found up to `at`, or from `end` on.
+
+abbrev pub scan-first {𝓁} : (generics : _) → scan-first-given {𝓁, _} generics
+scan-first generics = record {
+  fours = λ now.
+    (now.at ≤ length now.bytes.now)
+    × NoneIn (is_hit (generics.P-Needle.hits now.needle) now.bytes.now) 0 now.at;
+  fours-measure = λ now. length now.bytes - now.at;
+  groups = λ now.
+    (now.at ≤ length now.bytes.now)
+    × NoneIn (is_hit (generics.P-Needle.hits now.needle) now.bytes.now) 0 now.at;
+  groups-measure = λ now. length now.bytes - now.at;
+}
+
+abbrev pub scan-first_short {𝓁} : (generics : _) → scan-first_short-given {𝓁, _} generics
+scan-first_short generics = record {
+  loop-at = λ now.
+    (now.at ≤ length now.bytes.now)
+    × NoneIn (is_hit (generics.P-Needle.hits now.needle) now.bytes.now) 0 now.at;
+  loop-at-measure = λ now. length now.bytes - now.at;
+}
+
+abbrev pub scan-last {𝓁} : (generics : _) → scan-last-given {𝓁, _} generics
+scan-last generics = record {
+  fours = λ now.
+    (now.end ≤ length now.bytes.now)
+    × NoneIn (is_hit (generics.P-Needle.hits now.needle) now.bytes.now) now.end (length now.bytes.now);
+  fours-measure = λ now. now.end;
+  groups = λ now.
+    (now.end ≤ length now.bytes.now)
+    × NoneIn (is_hit (generics.P-Needle.hits now.needle) now.bytes.now) now.end (length now.bytes.now);
+  groups-measure = λ now. now.end;
+}
+
+abbrev pub scan-last_short {𝓁} : (generics : _) → scan-last_short-given {𝓁, _} generics
+scan-last_short generics = record {
+  loop-end = λ now.
+    (now.end ≤ length now.bytes.now)
+    × NoneIn (is_hit (generics.P-Needle.hits now.needle) now.bytes.now) now.end (length now.bytes.now);
+  loop-end-measure = λ now. now.end;
+}
+
+-- ---- Substrings: the same, for the places where the needle could be.
+
+abbrev pub memmem-find {𝓁} : memmem-find-given {𝓁, _}
+memmem-find = record {
+  groups = λ now. (now.at ≤ now.end) × NoneIn (is_at now.needle.now now.haystack.now) 0 now.at;
+  groups-measure = λ now. now.end - now.at;
+  places = λ now. (now.at ≤ now.end + 1) × NoneIn (is_at now.needle.now now.haystack.now) 0 now.at;
+  places-measure = λ now. now.end + 1 - now.at;
+}
+
+abbrev pub memmem-rfind {𝓁} : memmem-rfind-given {𝓁, _}
+memmem-rfind = record {
+  groups = λ now.
+    (now.end + length now.needle.now ≤ length now.haystack.now + 1)
+    × NoneIn (is_at now.needle.now now.haystack.now) now.end (suc (length now.haystack.now));
+  groups-measure = λ now. now.end;
+  places = λ now.
+    (now.end + length now.needle.now ≤ length now.haystack.now + 1)
+    × NoneIn (is_at now.needle.now now.haystack.now) now.end (suc (length now.haystack.now));
+  places-measure = λ now. now.end;
+}
+
+-- What isn't marked any more doesn't have the needle.
+abbrev pub memmem-first_marked {𝓁} : memmem-first_marked-given {𝓁, _}
+memmem-first_marked = record {
+  loop-left = λ now. Covers (λ k. is_at now.needle.now now.haystack.now (now.at + k)) now.left;
+  loop-left-measure = λ now. now.left;
+}
+
+abbrev pub memmem-last_marked {𝓁} : memmem-last_marked-given {𝓁, _}
+memmem-last_marked = record {
+  loop-left = λ now. Covers (λ k. is_at now.needle.now now.haystack.now (now.at + k)) now.left;
+  loop-left-measure = λ now. now.left;
+}
+
+abbrev pub memmem-rare_pair {𝓁} : memmem-rare_pair-given {𝓁, _}
+memmem-rare_pair = record {
+  loop-k = λ now. (now.i < length now.needle.now) × (now.j < length now.needle.now);
+  loop-k-measure = λ now. now.len - now.k;
+}

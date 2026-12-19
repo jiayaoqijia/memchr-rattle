@@ -1,0 +1,215 @@
+//! Searches for a substring.
+//!
+//! It tests 32 places at once for two of the needle's bytes, and compares the whole needle where both
+//! match. If nearly every place passes that test, as in a search for many equal bytes, the time grows
+//! with the product of the lengths.
+
+use crate::scan::load;
+use core::simd::prelude::*;
+
+/// The first place where `needle` is in `haystack`.
+pub fn find(haystack: &[u8], needle: &[u8]) -> Option<usize>
+    ensures { result ≡ specs.find needle.now haystack.now }
+{
+    if needle.len() == 0 {
+        return Some(0);
+    }
+    if needle.len() == 1 {
+        return crate::memchr(needle[0], haystack);
+    }
+    if needle.len() > haystack.len() {
+        return None;
+    }
+    // The needle fits at the places up to this one.
+    let end = haystack.len() - needle.len();
+    let (i, j) = rare_pair(needle);
+    let mut at = 0;
+    if end >= 31 {
+        'groups: while end - at >= 32 {
+            if let Some(place) = first_in(haystack, at, needle, i, j) {
+                return Some(at + place);
+            }
+            at += 32;
+        }
+        // The last group may overlap what was passed.
+        return Some(end - 31 + first_in(haystack, end - 31, needle, i, j)?);
+    }
+    'places: while at <= end {
+        if haystack[at + i] == needle[i] && is_at(haystack, at, needle) {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
+}
+
+/// The last one.
+pub fn rfind(haystack: &[u8], needle: &[u8]) -> Option<usize>
+    ensures { result ≡ specs.rfind needle.now haystack.now }
+{
+    if needle.len() == 0 {
+        return Some(haystack.len());
+    }
+    if needle.len() == 1 {
+        return crate::memrchr(needle[0], haystack);
+    }
+    if needle.len() > haystack.len() {
+        return None;
+    }
+    let (i, j) = rare_pair(needle);
+    // It isn't at `end` or later.
+    let mut end = haystack.len() - needle.len() + 1;
+    if end >= 32 {
+        'groups: while end >= 32 {
+            if let Some(place) = last_in(haystack, end - 32, needle, i, j) {
+                return Some(end - 32 + place);
+            }
+            end -= 32;
+        }
+        return last_in(haystack, 0, needle, i, j);
+    }
+    'places: while end > 0 {
+        if haystack[end - 1 + i] == needle[i] && is_at(haystack, end - 1, needle) {
+            return Some(end - 1);
+        }
+        end -= 1;
+    }
+    None
+}
+
+// ---- 32 places at once
+
+/// Where the needle is first, among the 32 places from `at` on.
+#[inline(always)]
+fn first_in(haystack: &[u8], at: usize, needle: &[u8], i: usize, j: usize) -> Option<usize>
+    requires { (at + 31 + length needle.now ≤ length haystack.now) × (i < length needle.now) × (j < length needle.now) }
+    ensures { specs.IsFirst (λ k. specs.is_at needle.now haystack.now (at + k)) 32 result }
+{
+    let marks = candidates(haystack, at, needle, i, j);
+    if marks == 0 {
+        return None;
+    }
+    first_marked(haystack, at, needle, marks)
+}
+
+/// Where it is last.
+#[inline(always)]
+fn last_in(haystack: &[u8], at: usize, needle: &[u8], i: usize, j: usize) -> Option<usize>
+    requires { (at + 31 + length needle.now ≤ length haystack.now) × (i < length needle.now) × (j < length needle.now) }
+    ensures { specs.IsLast (λ k. specs.is_at needle.now haystack.now (at + k)) 32 result }
+{
+    let marks = candidates(haystack, at, needle, i, j);
+    if marks == 0 {
+        return None;
+    }
+    last_marked(haystack, at, needle, marks)
+}
+
+/// A bit for each place, which is set wherever the needle is, and at few others.
+#[inline(always)]
+fn candidates(haystack: &[u8], at: usize, needle: &[u8], i: usize, j: usize) -> u64
+    requires { (at + 31 + length needle.now ≤ length haystack.now) × (i < length needle.now) × (j < length needle.now) }
+    ensures { specs.Covers (λ k. specs.is_at needle.now haystack.now (at + k)) result }
+{
+    let one = load::<32>(haystack, at + i).simd_eq(u8x32::splat(needle[i]));
+    let two = load::<32>(haystack, at + j).simd_eq(u8x32::splat(needle[j]));
+    (one & two).to_bitmask()
+}
+
+/// Compares the needle at each marked place.
+fn first_marked(haystack: &[u8], at: usize, needle: &[u8], marks: u64) -> Option<usize>
+    requires fits { at + 31 + length needle.now ≤ length haystack.now }
+    requires marks { specs.Covers (λ k. specs.is_at needle.now haystack.now (at + k)) marks }
+    ensures { specs.IsFirst (λ k. specs.is_at needle.now haystack.now (at + k)) 32 result }
+{
+    let mut left = marks;
+    while left != 0 {
+        let place = left.trailing_zeros() as usize;
+        if is_at(haystack, at + place, needle) {
+            return Some(place);
+        }
+        // This takes away the lowest mark.
+        left = left & (left - 1);
+    }
+    None
+}
+
+/// The same, from the last place on.
+fn last_marked(haystack: &[u8], at: usize, needle: &[u8], marks: u64) -> Option<usize>
+    requires fits { at + 31 + length needle.now ≤ length haystack.now }
+    requires marks { specs.Covers (λ k. specs.is_at needle.now haystack.now (at + k)) marks }
+    ensures { specs.IsLast (λ k. specs.is_at needle.now haystack.now (at + k)) 32 result }
+{
+    let mut left = marks;
+    while left != 0 {
+        let place = 63 - left.leading_zeros() as usize;
+        if is_at(haystack, at + place, needle) {
+            return Some(place);
+        }
+        left = left % (1 << place);
+    }
+    None
+}
+
+/// Whether the needle is at this place.
+#[inline(always)]
+fn is_at(haystack: &[u8], at: usize, needle: &[u8]) -> bool
+    requires { at + length needle.now ≤ length haystack.now }
+    ensures { result ≡ specs.is_at needle.now haystack.now at }
+{
+    haystack[at..at + needle.len()] == *needle
+}
+
+// ---- Which two bytes to test. Any two are right, and rare ones are fast.
+
+#[inline(always)]
+fn rare_pair(needle: &[u8]) -> (usize, usize)
+    requires { 2 ≤ length needle.now }
+    ensures { (result.0 < length needle.now) × (result.1 < length needle.now) }
+{
+    let (mut i, mut j) = (0, needle.len() - 1);
+    if frequency(needle[j]) < frequency(needle[i]) {
+        i = needle.len() - 1;
+        j = 0;
+    }
+    // A long needle's first bytes are enough to choose from.
+    let len = if needle.len() < 64 { needle.len() } else { 64 };
+    let mut k = 1;
+    while k < len {
+        let here = frequency(needle[k]);
+        if here < frequency(needle[i]) {
+            j = i;
+            i = k;
+        } else if here < frequency(needle[j]) && k != i && needle[k] != needle[i] {
+            j = k;
+        }
+        k += 1;
+    }
+    (i, j)
+}
+
+/// A guess at how often a byte occurs, in text, source code and binaries.
+#[inline(always)]
+fn frequency(byte: u8) -> u8 {
+    FREQUENCY[byte as usize]
+}
+
+/// Each byte's rank by how often it occurs, counted over text, source code and programs.
+const FREQUENCY: [u8; 256] = [
+    255, 217, 188, 205, 162, 176, 153, 135, 181, 228, 244, 105, 117, 129, 81, 196,
+    155, 131, 72, 119, 138, 124, 107, 118, 128, 85, 94, 99, 93, 108, 95, 139,
+    254, 177, 219, 151, 149, 127, 203, 194, 236, 234, 171, 122, 233, 207, 241, 222,
+    209, 214, 190, 163, 164, 156, 154, 152, 174, 165, 232, 213, 173, 226, 198, 114,
+    182, 220, 159, 192, 187, 204, 178, 137, 229, 200, 71, 121, 208, 184, 179, 169,
+    199, 59, 186, 206, 201, 172, 168, 158, 106, 80, 47, 191, 136, 195, 96, 225,
+    148, 249, 230, 243, 242, 253, 237, 231, 238, 250, 145, 215, 245, 240, 247, 248,
+    235, 157, 246, 251, 252, 239, 221, 223, 218, 224, 161, 211, 210, 212, 87, 90,
+    180, 103, 69, 183, 146, 189, 98, 24, 102, 216, 60, 202, 43, 193, 35, 17,
+    115, 167, 53, 21, 170, 77, 12, 64, 55, 5, 10, 7, 25, 31, 14, 37,
+    100, 42, 22, 28, 6, 11, 27, 32, 92, 142, 166, 2, 13, 41, 0, 8,
+    116, 23, 3, 18, 83, 70, 68, 20, 110, 104, 66, 49, 33, 86, 89, 76,
+    185, 130, 79, 132, 113, 44, 112, 147, 125, 84, 38, 16, 36, 4, 58, 34,
+    141, 67, 97, 29, 75, 39, 57, 82, 63, 19, 62, 61, 15, 1, 45, 91,
+    160, 111, 133, 30, 65, 101, 40, 51, 197, 126, 9, 144, 56, 50, 26, 46,
+    120, 52, 54, 74, 109, 48, 143, 123, 140, 175, 73, 78, 88, 134, 150, 227,
+];

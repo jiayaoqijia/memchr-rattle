@@ -1,0 +1,92 @@
+-- What the searches of the spec give, as a first and a last place.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌<◌, ◌≤◌
+from Rattle.memchr.crate.proofs.Places use first-cons, last-cons
+from Rattle.memchr.specs.Internal use IsFirst, IsLast, is_at, is_hit
+from Rattle.memchr.specs.Search use find, first, is, last, last_or, rfind, starts_with
+from native.Bool use eqb
+from native.List use get_elem?, get_or, length
+from std.Bool use Bool, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use none, some
+from std.Path use ap, refl, ◌≡◌
+
+pub first-is : (hit : ℕ → Bool) (bytes : List ℕ)
+    → IsFirst (is_hit hit bytes) (length bytes) (first hit bytes)
+first-is hit [] = λ i less. absurd (omega only less)
+first-is hit (x ∷ rest) =
+    first-cons (is_hit hit (x ∷ rest)) (length rest) (first hit rest) (first-is hit rest)
+
+pub last-is : (hit : ℕ → Bool) (bytes : List ℕ)
+    → IsLast (is_hit hit bytes) (length bytes) (last hit bytes)
+last-is hit [] = λ i less. absurd (omega only less)
+last-is hit (x ∷ rest) =
+    last-cons (is_hit hit (x ∷ rest)) (length rest) (last hit rest) (last-is hit rest)
+
+-- With one place more than bytes, the one at the end.
+pub find-is : (needle text : List ℕ)
+    → IsFirst (is_at needle text) (suc (length text)) (find needle text)
+find-is needle [] = first-cons (is_at needle []) 0 none λ i less. absurd (omega only less)
+find-is needle (y ∷ text) =
+    first-cons (is_at needle (y ∷ text)) (suc (length text)) (find needle text) (find-is needle text)
+
+pub rfind-is : (needle text : List ℕ)
+    → IsLast (is_at needle text) (suc (length text)) (rfind needle text)
+rfind-is needle [] = last-cons (is_at needle []) 0 none λ i less. absurd (omega only less)
+rfind-is needle (y ∷ text) =
+    last-cons (is_at needle (y ∷ text)) (suc (length text)) (rfind needle text)
+      (rfind-is needle text)
+
+-- ---- Where a needle can be
+
+both : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
+both true b is = (refl, is)
+both false b is = absurd (cc only is)
+
+pub fits : (needle text : List ℕ) → starts_with needle text ≡ true → length needle ≤ length text
+fits [] text is = omega only
+fits (x ∷ needle) [] is = absurd (cc only is)
+fits (x ∷ needle) (y ∷ text) is =
+    omega only (fits needle text (both (eqb x y) (starts_with needle text) is).1)
+
+pub same_byte : (needle text : List ℕ) (i : ℕ)
+    → starts_with needle text ≡ true → i < length needle → get_or text i 0 ≡ get_or needle i 0
+same_byte [] text i is below = absurd (omega only below)
+same_byte (x ∷ needle) [] i is below = absurd (cc only is)
+same_byte (x ∷ needle) (y ∷ text) zero is below =
+    let (same, _) = both (eqb x y) (starts_with needle text) is in grind_qf only same
+same_byte (x ∷ needle) (y ∷ text) (suc i) is below =
+    same_byte needle text i (both (eqb x y) (starts_with needle text) is).1 (omega only below)
+
+-- ---- Short needles
+
+pub find-empty : (text : List ℕ) → find [] text ≡ some 0
+find-empty [] = refl
+find-empty (y ∷ text) = refl
+
+pub rfind-empty : (text : List ℕ) → rfind [] text ≡ some (length text)
+rfind-empty [] = refl
+rfind-empty (y ∷ text) = ap (λ it. last_or it (some 0)) (rfind-empty text)
+
+single_at : (x y : ℕ) (text : List ℕ) → starts_with (x ∷ []) (y ∷ text) ≡ is x y
+single_at x y text = grind_qf
+
+pub find-single : (x : ℕ) (text : List ℕ) → find (x ∷ []) text ≡ first (is x) text
+find-single x [] = refl
+find-single x (y ∷ text) =
+    rw (single_at x y text, find-single x text) refl
+
+pub rfind-single : (x : ℕ) (text : List ℕ) → rfind (x ∷ []) text ≡ last (is x) text
+rfind-single x [] = refl
+rfind-single x (y ∷ text) =
+    rw (single_at x y text, rfind-single x text) refl
+
+pub single : (bytes : List ℕ) (x : ℕ)
+    → length bytes ≡ 1 → get_elem? bytes 0 ≡ some x → bytes ≡ x ∷ []
+single [] x one _ = absurd (omega only one)
+single (y ∷ []) x _ is = cc only is
+single (y ∷ z ∷ rest) x one _ = absurd (omega only one)
+
+pub empty : (bytes : List ℕ) → length bytes ≡ 0 → bytes ≡ []
+empty [] _ = refl
+empty (y ∷ rest) none_is = absurd (omega only none_is)

@@ -1,0 +1,191 @@
+-- A word with a bit for each place that may hold, from which the lowest or the highest is taken in turn.
+
+from Prim.Native.Nat use bit_and, log2, suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.memchr.specs.Internal use Covers
+from native.Bits use
+    bit_and-le_right, log2_self-le, lt-log2_self, test_bit, test_bit-bit_and, test_bit-mod-two-pow,
+    test_bit_def, two-pow-le-two-pow, two-pow-pos, zero-test_bit
+from native.Bool use eqb, ltb
+from native.Nat use add-mul-div_left, zero-add, div-add-mod, div-eq-sub-div, div-eq_of_lt, mod-lt, pow-suc
+from std.Bool use Bool, false, true, ◌&&◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub not_true : (b : Bool) → (b ≡ true → ⊥) → b ≡ false
+not_true true never = absurd (never refl)
+not_true false _ = refl
+
+-- ---- What a bit says of the number
+
+is_odd : (n i : ℕ) → n / 2 ^ i % 2 ≡ 1 → test_bit n i ≡ true
+is_odd n i odd = test_bit_def n i ∙ ap (λ it. eqb it 1) odd
+
+not_small : (n i : ℕ) → test_bit n i ≡ true → 2 ^ i ≤ n
+not_small n i set =
+    let order : (n < 2 ^ i) ⊎ (2 ^ i ≤ n) = omega only in
+    elim order [
+      | inl less ↦
+          let gone : test_bit n i ≡ false =
+                test_bit_def n i ∙ ap (λ it. eqb (it % 2) 1) (div-eq_of_lt less) in
+          absurd (cc only (set, gone))
+      | inr more ↦ more
+    ]
+
+pub above_all : (n i : ℕ) → n < 2 ^ i → test_bit n i ≡ false
+above_all n i less = test_bit_def n i ∙ ap (λ it. eqb (it % 2) 1) (div-eq_of_lt less)
+
+pub highest_is_set : (n : ℕ) → 0 < n → test_bit n (log2 n) ≡ true
+highest_is_set n some_are = is_odd n (log2 n) (ap (λ it. it % 2) one_is)
+  where
+    one_is : n / 2 ^ log2 n ≡ 1
+    one_is =
+        let twice = pow-suc 2 (log2 n) in
+        let small : n - 2 ^ log2 n < 2 ^ log2 n =
+              omega only (lt-log2_self n, twice, two-pow-pos (log2 n)) in
+        div-eq-sub-div (two-pow-pos (log2 n)) (log2_self-le n some_are)
+        ∙ ap (λ it. it + 1) (div-eq_of_lt small)
+
+inside : (marks place : ℕ) → marks < 2 ^ 32 → test_bit marks place ≡ true → place < 32
+inside marks place small set =
+    let order : (place < 32) ⊎ (32 ≤ place) = omega only in
+    elim order [
+      | inl less ↦ less
+      | inr more ↦
+          let large = not_small marks place set in
+          let larger = two-pow-le-two-pow 32 place more in
+          absurd (omega only (small, large, larger))
+    ]
+
+low_bit : (n count i : ℕ) → i < count → test_bit (n % 2 ^ count) i ≡ test_bit n i
+low_bit n count i less =
+    test_bit-mod-two-pow count n i
+    ∙ let in_it : ltb i count ≡ true = grind_qf only less in ap (λ it. it && test_bit n i) in_it
+
+-- ---- Nothing is left
+
+pub none_marked : (is : ℕ → Bool) (marks : ℕ) → marks ≡ 0 → Covers is marks
+    → (i : ℕ) → i < 32 → is i ≡ false
+none_marked is marks zero_is (_, covers) i less =
+    not_true (is i) λ yes_is.
+      cc only (covers i less yes_is, ap (λ it. test_bit it i) zero_is, zero-test_bit i)
+
+-- ---- The lowest mark
+
+abbrev pub IsLowest : (place marks : ℕ) → Type 0
+IsLowest place marks = (marks % 2 ^ place ≡ 0) × (marks / 2 ^ place % 2 ≡ 1)
+
+pub lowest_inside : (is : ℕ → Bool) (marks place : ℕ) → Covers is marks → IsLowest place marks → place < 32
+lowest_inside is marks place (small, _) (_, odd) = inside marks place small (is_odd marks place odd)
+
+pub before_lowest : (is : ℕ → Bool) (marks place : ℕ) → Covers is marks → IsLowest place marks
+    → (i : ℕ) → i < place → is i ≡ false
+before_lowest is marks place covered lowest i less =
+    let in_place = lowest_inside is marks place covered lowest in
+    not_true (is i) λ yes_is.
+      cc only (covered.1 i (omega only (less, in_place)) yes_is, low_bit marks place i less,
+        ap (λ it. test_bit it i) lowest.0, zero-test_bit i)
+
+-- Taking 1 from a number changes no bit above one that is set.
+one_less : (n m : ℕ) → 0 < m → 0 < n % m → (n - 1) / m ≡ n / m
+one_less n m pos_m rest =
+    let split : n - 1 ≡ (n % m - 1) + m * (n / m) = omega only (div-add-mod n m, rest) in
+    let small : n % m - 1 < m = omega only (mod-lt n pos_m, pos_m) in
+    ap (λ it. it / m) split
+    ∙ add-mul-div_left (n % m - 1) (n / m) pos_m
+    ∙ ap (λ it. it + n / m) (div-eq_of_lt small)
+    ∙ zero-add (n / m)
+
+same_above : (marks place i : ℕ) → test_bit marks place ≡ true → place < i
+    → test_bit (bit_and marks (marks - 1)) i ≡ test_bit marks i
+same_above marks place i set less =
+    test_bit-bit_and marks (marks - 1) i
+    ∙ ap (λ it. test_bit marks i && it) unchanged
+    ∙ twice (test_bit marks i)
+  where
+    twice : (b : Bool) → (b && b) ≡ b
+    twice true = refl
+    twice false = refl
+    rest : 0 < marks % 2 ^ i
+    rest =
+        let order : (marks % 2 ^ i ≡ 0) ⊎ (0 < marks % 2 ^ i) = omega only in
+        elim order [
+          | inl none_is ↦
+              absurd (cc only (set, low_bit marks i place less,
+                ap (λ it. test_bit it place) none_is, zero-test_bit place))
+          | inr some_is ↦ some_is
+        ]
+    unchanged : test_bit (marks - 1) i ≡ test_bit marks i
+    unchanged =
+        test_bit_def (marks - 1) i
+        ∙ ap (λ it. eqb (it % 2) 1) (one_less marks (2 ^ i) (two-pow-pos i) rest)
+        ∙ sym (test_bit_def marks i)
+
+pub without_lowest : (is : ℕ → Bool) (marks place : ℕ) → Covers is marks → IsLowest place marks
+    → is place ≡ false → Covers is (bit_and marks (marks - 1))
+without_lowest is marks place covered lowest no_is = (
+    (let less = bit_and-le_right marks (marks - 1) in omega only (less, covered.0)),
+    kept,
+  )
+  where
+    kept : (i : ℕ) → i < 32 → is i ≡ true → test_bit (bit_and marks (marks - 1)) i ≡ true
+    kept i in_it yes_is =
+        let order : (i < place) ⊎ ((i ≡ place) ⊎ (place < i)) = omega only in
+        elim order [
+          | inl less ↦
+              absurd (cc only (before_lowest is marks place covered lowest i less, yes_is))
+          | inr rest ↦ elim rest [
+              | inl same ↦ absurd (cc only (ap is same, yes_is, no_is))
+              | inr more ↦
+                  same_above marks place i (is_odd marks place lowest.1) more
+                  ∙ covered.1 i in_it yes_is
+            ]
+        ]
+
+pub fewer_lowest : (marks : ℕ) → 0 < marks → bit_and marks (marks - 1) < marks
+fewer_lowest marks some_are = let less = bit_and-le_right marks (marks - 1) in omega only (less, some_are)
+
+-- ---- The highest mark
+
+pub highest_inside : (is : ℕ → Bool) (marks : ℕ) → Covers is marks → 0 < marks → log2 marks < 32
+highest_inside is marks (small, _) some_are =
+    let order : (log2 marks < 32) ⊎ (32 ≤ log2 marks) = omega only in
+    elim order [
+      | inl less ↦ less
+      | inr more ↦
+          let larger = two-pow-le-two-pow 32 (log2 marks) more in
+          absurd (omega only (small, log2_self-le marks some_are, larger))
+    ]
+
+pub after_highest : (is : ℕ → Bool) (marks : ℕ) → Covers is marks
+    → (i : ℕ) → log2 marks < i → i < 32 → is i ≡ false
+after_highest is marks (_, covers) i more less =
+    not_true (is i) λ yes_is.
+      let gone =
+            above_all marks i
+              (omega only (lt-log2_self marks, two-pow-le-two-pow (suc (log2 marks)) i more)) in
+      cc only (covers i less yes_is, gone)
+
+pub without_highest : (is : ℕ → Bool) (marks : ℕ) → Covers is marks → 0 < marks
+    → is (log2 marks) ≡ false → Covers is (marks % 2 ^ log2 marks)
+without_highest is marks covered some_are no_is = (
+    (omega only (covered.0, fewer)),
+    kept,
+  )
+  where
+    fewer : marks % 2 ^ log2 marks ≤ marks
+    fewer = let split = div-add-mod marks (2 ^ log2 marks) in omega only split
+    kept : (i : ℕ) → i < 32 → is i ≡ true → test_bit (marks % 2 ^ log2 marks) i ≡ true
+    kept i in_it yes_is =
+        let order : (i < log2 marks) ⊎ ((i ≡ log2 marks) ⊎ (log2 marks < i)) = omega only in
+        elim order [
+          | inl less ↦ low_bit marks (log2 marks) i less ∙ covered.1 i in_it yes_is
+          | inr rest ↦ elim rest [
+              | inl same ↦ absurd (cc only (ap is same, yes_is, no_is))
+              | inr more ↦
+                  absurd (cc only (after_highest is marks covered i more in_it, yes_is))
+            ]
+        ]
+
+pub fewer_highest : (marks : ℕ) → 0 < marks → marks % 2 ^ log2 marks < marks
+fewer_highest marks some_are =
+    omega only (mod-lt marks (two-pow-pos (log2 marks)), log2_self-le marks some_are)
